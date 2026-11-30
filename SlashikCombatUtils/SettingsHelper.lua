@@ -40,6 +40,7 @@ function addon:GetSettings()
     end
     local battle = settings.battleResLust
     for _, key in ipairs({"showRes", "showLust", "showInDungeon", "showInRaid", "showInWorld"}) do battle[key] = battle[key] ~= false end
+    battle.layout = battle.layout == "normal" and "normal" or "compact"
     battle.combatOnly = battle.combatOnly == true
     battle.x = number(battle.x, 250, -10000, 10000)
     battle.y = number(battle.y, 0, -10000, 10000)

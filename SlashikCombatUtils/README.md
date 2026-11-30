@@ -261,10 +261,14 @@ Disabled by default, with warband-wide settings in `/scu`. The enable switch,
 visibility, position and scale are shared across characters for this module only.
 The first character loaded after upgrading supplies the initial shared settings;
 other modules and sidebar ordering remain per-character. Show battle resurrection,
-lust, or both. Uses Rebirth's shared battle-resurrection charge data (including the
+lust, or both. Choose Compact (default) for text inside the icons, or Normal
+for the original text beside the icons. This choice is shared across characters.
+The compact display stacks two icons vertically: battle-res charges
+are inside the upper icon with its recharge timer along the bottom; the lust
+countdown is centered inside the lower icon. Uses Rebirth's shared battle-resurrection charge data (including the
 next recharge timer) and your own Sated / Exhaustion aura, like BResLustTracker.
-Lust Ready means your character has no detected lockout; it does not promise a
-group member can cast lust. Outside content with shared charges, only the battle-res icon is shown. Restricted timers show ? rather than guessing readiness.
+The lust icon shows no text when your character has no detected lockout; it does
+not promise a group member can cast lust. Outside content with shared charges, only the battle-res icon is shown. Restricted timers show ? rather than guessing readiness.
 
 Includes dungeon, raid, other-zone and combat-only visibility, scale and X/Y
 position settings, and a draggable preview with center-relative coordinates.

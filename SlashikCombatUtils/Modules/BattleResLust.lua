@@ -4,6 +4,7 @@ addon:RegisterModule("battleResLust", module)
 
 -- Same data sources as BResLustTracker: Rebirth's shared charges and player lockout auras.
 -- Independent implementation; no dependency on the standalone addon's frames or saved variables.
+local ICON_SIZE, ICON_GAP = 56, 4
 local lockouts = {57723, 57724, 80354, 264689, 390435, 160455, 357745}
 local function secret(value) return issecretvalue and issecretvalue(value) end
 local function numeric(value) return not secret(value) and type(value) == "number" end
@@ -19,17 +20,53 @@ local function text(parent, size, x, y)
     label:SetTextColor(1, 1, 1)
     return label
 end
-local function row(parent, icon)
+local function row(parent, icon, isRes)
     local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(180, 48)
+    frame:SetSize(ICON_SIZE, ICON_SIZE)
     frame.icon = frame:CreateTexture(nil, "BACKGROUND")
-    frame.icon:SetSize(48, 48); frame.icon:SetPoint("TOPLEFT"); frame.icon:SetTexture(icon)
+    frame.icon:SetAllPoints(); frame.icon:SetTexture(icon)
     frame.cooldown = CreateFrame("Cooldown", nil, frame, "CooldownFrameTemplate")
-    frame.cooldown:SetAllPoints(frame.icon); frame.cooldown:SetHideCountdownNumbers(true)
-    frame.label = text(frame, 18, 54, 0)
-    frame.count = text(frame, 26, 99, 3)
-    frame.timer = text(frame, 24, 54, -22)
+    frame.cooldown:SetAllPoints(); frame.cooldown:SetHideCountdownNumbers(true)
+    -- Keep the text and its contrast strip above the cooldown swipe.
+    frame.overlay = CreateFrame("Frame", nil, frame)
+    frame.overlay:SetAllPoints(); frame.overlay:SetFrameLevel(frame.cooldown:GetFrameLevel() + 1)
+    frame.strip = frame.overlay:CreateTexture(nil, "BACKGROUND")
+    frame.strip:SetColorTexture(0, 0, 0, 0.65)
+    frame.strip:SetSize(ICON_SIZE, isRes and 20 or 26)
+    frame.strip:SetPoint(isRes and "BOTTOM" or "CENTER", frame.overlay, isRes and "BOTTOM" or "CENTER", 0, 0)
+    frame.label = text(frame.overlay, 18, 0, 0)
+    frame.label:SetText("Res:"); frame.label:Hide()
+    frame.count = text(frame.overlay, 30, 0, 0)
+    frame.count:ClearAllPoints(); frame.count:SetPoint("TOP", 0, -1)
+    frame.timer = text(frame.overlay, isRes and 15 or 18, 0, 0)
+    frame.timer:ClearAllPoints(); frame.timer:SetPoint(isRes and "BOTTOM" or "CENTER", 0, isRes and 2 or 0)
+    frame.timer:SetWidth(ICON_SIZE - 2); frame.timer:SetJustifyH("CENTER")
     return frame
+end
+function module:ApplyLayout()
+    local frame, compact = self.frame, settings().layout == "compact"
+    if frame.layout == settings().layout then return end
+    frame.layout = settings().layout
+    local size = compact and ICON_SIZE or 48
+    frame:SetWidth(compact and ICON_SIZE or 180)
+    for _, r in ipairs({frame.res, frame.lust}) do
+        r:SetSize(size, size)
+        r.strip:SetAlpha(compact and 1 or 0)
+        r.count:ClearAllPoints(); r.timer:ClearAllPoints(); r.label:ClearAllPoints()
+        r.count:SetFont(STANDARD_TEXT_FONT, compact and 30 or 26, "OUTLINE")
+        r.timer:SetFont(STANDARD_TEXT_FONT, compact and (r == frame.res and 15 or 18) or 24, "OUTLINE")
+        r.timer:SetWidth(compact and ICON_SIZE - 2 or 126)
+        r.timer:SetJustifyH(compact and "CENTER" or "LEFT")
+        r.label:SetPoint("TOPLEFT", 54, 0)
+        if compact then
+            r.label:Hide()
+            r.count:SetPoint("TOP", 0, -1)
+            r.timer:SetPoint(r == frame.res and "BOTTOM" or "CENTER", 0, r == frame.res and 2 or 0)
+        else
+            r.count:SetPoint("TOPLEFT", 99, 3)
+            r.timer:SetPoint("TOPLEFT", 54, r == frame.res and -22 or -12)
+        end
+    end
 end
 function module:ApplyPosition()
     if not self.frame then return end
@@ -50,9 +87,9 @@ function module:CreateDisplay()
     if self.frame then return end
     local frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     self.frame = frame
-    frame:SetSize(180, 104); frame:SetFrameStrata("LOW"); frame:SetClampedToScreen(true)
+    frame:SetSize(ICON_SIZE, ICON_SIZE * 2 + ICON_GAP); frame:SetFrameStrata("LOW"); frame:SetClampedToScreen(true)
     frame:SetMovable(true); frame:RegisterForDrag("LeftButton"); frame:EnableMouse(false)
-    frame.res = row(frame, 136080); frame.res.label:SetText("Res:")
+    frame.res = row(frame, 136080, true)
     frame.lust = row(frame, 136012)
     frame.caption = text(frame, 12, 0, 22)
     frame.caption:Hide()
@@ -77,12 +114,13 @@ function module:SyncLust()
 end
 function module:RenderRes()
     local r = self.frame.res
-    r.label:SetText("Res:")
+    r.strip:Hide(); r.label:Hide()
     r.cooldown:Clear(); r.timer:SetText(""); r.count:SetText("?"); r.count:SetTextColor(0.65, 0.65, 0.65)
     local ok, info = pcall(C_Spell.GetSpellCharges, 20484)
-    if not ok or secret(info) or not info then r.label:SetText(""); r.count:SetText(""); return end
+    if not ok or secret(info) or not info then r.count:SetText(""); return end
     local count, maximum = info.currentCharges, info.maxCharges
-    if numeric(maximum) and maximum <= 0 then r.label:SetText(""); r.count:SetText(""); return end
+    if numeric(maximum) and maximum <= 0 then r.count:SetText(""); return end
+    r.strip:Show(); r.label:SetShown(settings().layout == "normal")
     -- The count can be handed directly to the font string even when restricted.
     if secret(count) then r.count:SetText(count)
     elseif numeric(count) then
@@ -103,22 +141,22 @@ end
 function module:RenderLust()
     local r, aura = self.frame.lust, self.lustAura
     r.cooldown:Clear(); r.icon:SetTexture(136012)
-    r.label:SetText("Lust"); r.timer:SetText("Ready"); r.timer:SetTextColor(0, 1, 0)
+    r.timer:SetText(""); r.strip:Hide()
     if aura then
-        r.label:SetText(""); r.timer:SetTextColor(1, 0.1, 0.1)
+        r.timer:SetTextColor(1, 0.1, 0.1)
         if secret(aura.icon) or aura.icon ~= nil then r.icon:SetTexture(aura.icon) end
         local expiration, duration = aura.expirationTime, aura.duration
         if numeric(expiration) and expiration > 0 then
             local remaining = expiration - GetTime()
             if remaining > 0 then
-                r.timer:SetText(timeText(remaining))
+                r.strip:Show(); r.timer:SetText(timeText(remaining))
                 if numeric(duration) and duration > 0 then r.cooldown:SetCooldown(expiration - duration, duration) end
             else
-                r.label:SetText("Lust"); r.timer:SetText("Ready"); r.timer:SetTextColor(0, 1, 0)
+                r.timer:SetText(""); r.strip:Hide()
             end
-        else r.timer:SetText("?") end
+        else r.strip:Show(); r.timer:SetText("?") end
     elseif self.lustUnknown then
-        r.timer:SetText("?"); r.timer:SetTextColor(0.65, 0.65, 0.65)
+        r.strip:Show(); r.timer:SetText("?"); r.timer:SetTextColor(0.65, 0.65, 0.65)
     end
 end
 function module:Update()
@@ -129,13 +167,16 @@ function module:Update()
     local allowed = (location == "party" and s.showInDungeon) or (location == "raid" and s.showInRaid)
         or (location ~= "party" and location ~= "raid" and s.showInWorld)
     if not (s.showRes or s.showLust) or (not self.preview and (not allowed or (s.combatOnly and not InCombatLockdown()))) then frame:Hide(); return end
+    self:ApplyLayout()
+    local size, gap = s.layout == "compact" and ICON_SIZE or 48, s.layout == "compact" and ICON_GAP or 8
     frame.res:SetShown(s.showRes); frame.lust:SetShown(s.showLust)
     frame.res:ClearAllPoints(); frame.res:SetPoint("TOPLEFT", 0, 0)
-    frame.lust:ClearAllPoints(); frame.lust:SetPoint("TOPLEFT", 0, s.showRes and -56 or 0)
-    frame:SetHeight(s.showRes and s.showLust and 104 or 48)
+    frame.lust:ClearAllPoints(); frame.lust:SetPoint("TOPLEFT", 0, s.showRes and -(size + gap) or 0)
+    frame:SetHeight(s.showRes and s.showLust and size * 2 + gap or size)
     if self.preview then
-        frame.res.label:SetText("Res:"); frame.res.count:SetText("1"); frame.res.count:SetTextColor(0, 1, 0); frame.res.timer:SetText("7:29"); frame.res.cooldown:Clear()
-        frame.lust.label:SetText(""); frame.lust.timer:SetText("9:32"); frame.lust.timer:SetTextColor(1, 0.1, 0.1); frame.lust.cooldown:Clear()
+        frame.res.label:SetShown(s.layout == "normal")
+        frame.res.strip:Show(); frame.res.count:SetText("1"); frame.res.count:SetTextColor(0, 1, 0); frame.res.timer:SetText("7:29"); frame.res.cooldown:Clear()
+        frame.lust.strip:Show(); frame.lust.timer:SetText("9:32"); frame.lust.timer:SetTextColor(1, 0.1, 0.1); frame.lust.cooldown:Clear()
         if frame.dragging then self:SavePosition() end
         frame.caption:SetText(string.format("Drag to move   X: %d   Y: %d", math.floor(s.x + 0.5), math.floor(s.y + 0.5)))
     else

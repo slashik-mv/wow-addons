@@ -38,6 +38,8 @@ function methods:SetScale(value) self.scale = value end
 function methods:GetEffectiveScale() return self.scale or 1 end
 function methods:GetCenter() return 500, 400 end
 function methods:SetHeight(value) self.height = value end
+function methods:SetWidth(value) self.width = value end
+function methods:SetAlpha(value) self.alpha = value end
 function methods:GetStringHeight()
     local _, newlines = (self.text or ""):gsub("\n", "")
     return (newlines + 1) * 14
@@ -1010,20 +1012,29 @@ C_UnitAuras.GetPlayerAuraBySpellID=function(id) if id==57724 then return lockout
 combat=false; now=200
 addon:SetModuleEnabled("battleResLust",true)
 assert(battle.frame.res.count.text==1 and battle.frame.res.timer.text=="9:50")
-assert(battle.frame.lust.timer.text=="Ready")
+assert(battle.frame.lust.timer.text=="" and not battle.frame.lust.strip:IsShown())
 lockout={expirationTime=772,duration=600,icon=123}
 battle:SyncLust(); battle:Update()
 assert(battle.frame.lust.timer.text=="9:32" and battle.frame.lust.icon.texture==123)
 charges.currentCharges=0; battle:Update(); assert(battle.frame.res.count.text==0)
 charges.currentCharges=3; battle:Update(); assert(battle.frame.res.timer.text=="Ready")
 charges=nil; battle:Update()
-assert(battle.frame.res.timer.text=="" and battle.frame.res.count.text=="" and battle.frame.res.label.text=="" and battle.frame.res:IsShown())
+assert(battle.frame.res.timer.text=="" and battle.frame.res.count.text=="" and not battle.frame.res.strip:IsShown() and battle.frame.res:IsShown())
 charges={currentCharges=SECRET,maxCharges=SECRET,cooldownStartTime=SECRET,cooldownDuration=SECRET,chargeModRate=SECRET}
 lockout={expirationTime=SECRET,duration=SECRET,icon=123}
 battle:SyncLust(); battle:Update()
-assert(battle.frame.res.label.text=="Res:" and battle.frame.res.count.text==SECRET and battle.frame.res.timer.text=="?" and battle.frame.lust.timer.text=="?")
+assert(battle.frame.res.strip:IsShown() and battle.frame.res.count.text==SECRET and battle.frame.res.timer.text=="?" and battle.frame.lust.timer.text=="?")
 local bs=addon:GetSettings().battleResLust
-bs.showRes=false; battle:Update(); assert(not battle.frame.res:IsShown() and battle.frame.lust:IsShown() and battle.frame.height==48)
+assert(bs.layout=="compact" and battle.frame.width==56 and not battle.frame.res.label:IsShown())
+bs.layout="normal"; battle:Update()
+assert(battle.frame.width==180 and battle.frame.res.label:IsShown() and battle.frame.res.count.text==SECRET)
+assert(battle.frame.res.strip.alpha==0 and battle.frame.lust.timer.text=="?")
+charges=nil; battle:Update(); assert(not battle.frame.res.label:IsShown() and battle.frame.res.count.text=="")
+lockout=nil; battle:SyncLust(); battle:Update(); assert(battle.frame.lust.timer.text=="")
+bs.layout="compact"; battle:Update(); assert(battle.frame.width==56 and battle.frame.res.strip.alpha==1)
+bs.layout="invalid"; assert(addon:GetSettings().battleResLust.layout=="compact")
+
+bs.showRes=false; battle:Update(); assert(not battle.frame.res:IsShown() and battle.frame.lust:IsShown() and battle.frame.height==56)
 bs.showLust=false; battle:Update(); assert(not battle.frame:IsShown())
 bs.showRes=true; bs.showLust=true; bs.showInDungeon=false; battle:Update(); assert(not battle.frame:IsShown())
 location="raid"; battle:Update(); assert(battle.frame:IsShown())
@@ -1033,10 +1044,19 @@ bs.combatOnly=true; battle:Update(); assert(not battle.frame:IsShown())
 battle:StartPreview(); assert(battle.frame:IsShown() and battle.frame.res.timer.text=="7:29")
 combat=true; battle:Update(); assert(not battle.preview and not battle.frame.mouse)
 combat=false; bs.combatOnly=false
-lockout=nil; battle:SyncLust(); battle:Update(); assert(battle.frame.lust.timer.text=="Ready")
+lockout=nil; battle:SyncLust(); battle:Update(); assert(battle.frame.lust.timer.text=="" and not battle.frame.lust.strip:IsShown())
 C_UnitAuras.GetPlayerAuraBySpellID=function() error("restricted") end
 battle:SyncLust(); battle:Update(); assert(battle.frame.lust.timer.text=="?")
 addon:SelectSettingsModule("battleResLust"); assert(settingsWindow.pages.battleResLust:IsShown())
+for _, control in ipairs(frames) do
+    if control.module=="battleResLust" and control.label and control.label.text=="Normal" then
+        control.scripts.OnClick(control)
+    end
+end
+assert(bs.layout=="normal" and battle.frame.width==180)
+battle:StartPreview(); assert(battle.frame.res.label:IsShown() and battle.frame.res.timer.text=="7:29")
+battle:StopPreview()
+
 battle:Disable(); assert(not battle.frame:IsShown() and not next(battle.events.events) and not battle.events.scripts.OnUpdate)
 print("PASS: battle res charges/recharge, lust lockout, restrictions, visibility choices, preview and cleanup")
 
@@ -1045,10 +1065,11 @@ SlashikCombatUtilsWarbandDB=nil
 SlashikCombatUtilsCharDB={settings={modules={battleResLust=true,consumables=true},battleResLust={x=321,scale=1.5,showLust=false}}}
 local firstCharacter=SlashikCombatUtilsCharDB
 local first=addon:GetSettings()
-assert(first.battleResLust.x==321 and addon:IsModuleEnabled("battleResLust"))
+assert(first.battleResLust.x==321 and first.battleResLust.layout=="compact" and addon:IsModuleEnabled("battleResLust"))
+first.battleResLust.layout="normal"
 SlashikCombatUtilsCharDB={settings={modules={battleResLust=false,consumables=false},battleResLust={x=999}}}
 local second=addon:GetSettings()
-assert(second.battleResLust.x==321 and second.battleResLust.scale==1.5 and not second.battleResLust.showLust)
+assert(second.battleResLust.layout=="normal" and second.battleResLust.x==321 and second.battleResLust.scale==1.5 and not second.battleResLust.showLust)
 assert(addon:IsModuleEnabled("battleResLust") and not addon:IsModuleEnabled("consumables"))
 second.battleResLust.x=123
 addon:SetModuleEnabled("battleResLust",false)
