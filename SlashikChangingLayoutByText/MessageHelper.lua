@@ -13,8 +13,43 @@ local function SendRandomMessage(messages, channel)
     end
 end
 
+local function MergeMessages(first, second)
+    local messages = {}
+    for _, message in ipairs(first or {}) do
+        messages[#messages + 1] = message
+    end
+    for _, message in ipairs(second or {}) do
+        messages[#messages + 1] = message
+    end
+    return messages
+end
+
+-- The source lists are loaded before this helper, so combine them only once.
+local tankMessages = MergeMessages(addon.GeneralMessages, addon.TankMessages)
+local healerMessages = MergeMessages(addon.GeneralMessages, addon.HealerMessages)
+
+local function GetRoleMessages()
+    local specialization = C_SpecializationInfo
+    if not specialization or not specialization.IsInitialized
+        or not specialization.GetSpecialization or not specialization.GetSpecializationInfo
+        or not specialization.IsInitialized() then
+        return addon.GeneralMessages
+    end
+
+    local index = specialization.GetSpecialization()
+    if not index then return addon.GeneralMessages end
+
+    local _, _, _, _, role = specialization.GetSpecializationInfo(index)
+    if role == "TANK" then
+        return tankMessages
+    elseif role == "HEALER" then
+        return healerMessages
+    end
+    return addon.GeneralMessages
+end
+
 local function SendRandomPullMessage(channel)
-    SendRandomMessage(addon.PullMessages, channel)
+    SendRandomMessage(GetRoleMessages(), channel)
 end
 
 local function IsInMythicDungeonParty()
