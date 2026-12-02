@@ -297,3 +297,53 @@ colors become gray when the stack threshold cannot be read safely. Track Ironfur
 in Blizzard's buff viewer for restricted countdown/stack display. The center
 number is white in combat, matching the other tracker numbers. A countdown
 reflects Blizzard's Ironfur aura display, not individual stack expiration times.
+
+## Paladin Holy Cursor
+
+Holy Paladin only, disabled by default with per-character settings. Shows a
+non-clickable Holy Shock icon with its available charge count beside the cursor when a charge is ready and the
+spell is usable. Includes horizontal/vertical cursor offsets, icon size and a
+preview that ends on entering combat or closing settings. It does not test a
+specific target's range or line of sight.
+
+During combat, restricted charge counts use the spell cooldown duration (ignoring
+the global cooldown) and native boolean alpha display; usability has a separate
+boolean alpha display. The addon never compares
+restricted values or guesses readiness. If the required display API is unavailable
+or a query fails, the icon stays hidden. Actual combat behavior needs client testing.
+
+Infusion of Light appears as a separate icon to the left of the cursor while its
+native spell-activation overlay is active, with an outlined stack count. Restricted
+combat stacks can be mirrored from Blizzard's buff viewer; add Infusion of Light
+to that viewer if the count is blank. Unavailable counts stay blank. Both icons share the configured size
+and Y offset. Procs stay left and abilities stay right, using the magnitude of the
+horizontal offset as distance. Separate Show procs and Show abilities checkboxes
+control each category, including previews; both default on when the module is
+enabled. These choices are saved per character.
+The proc follows Blizzard's screen-overlay events in combat and synchronizes a
+readable player aura outside combat. If enabled/reloaded mid-combat with an
+already-active proc, it may wait for the next overlay event to appear. No combat
+proc state is inferred from restricted aura values.
+
+The Holy cursor ability row prioritizes Holy Shock, then learned Beacon of Virtue, then Divine Toll (375576)
+when ready and usable. Beacon occupies the first slot while Holy Shock has no
+available charge, and returns to the second slot when Holy Shock is ready. This
+selection follows cooldown availability independently of mana usability. Native
+opacity gates select fixed icon placements even when combat readiness is opaque.
+The Show abilities switch controls both spells; preview shows both in order.
+Icon padding controls the gap between ability icons (0–100 pixels, default 8),
+independently of the cursor offset and icon size.
+
+The Holy cursor procs row also includes Hand of Divinity and Divine Purpose,
+packing toward the cursor in priority order: Infusion, Hand of Divinity, then
+Divine Purpose. Inactive buffs leave no gaps; the configured icon padding is
+preserved. Fixed alternate placements selected by native alpha also handle
+restricted combat activity without inspecting it in Lua. Divine
+Purpose follows native proc-overlay events; Hand of Divinity uses permitted
+player-aura data or a freshly matched Blizzard buff-viewer item's native active
+flag. Add Hand of Divinity to Blizzard's buff viewer for combat tracking if its
+direct aura data is restricted. No icon is guessed active without a supported
+source. Stack text uses native display counts when available; missing counts
+stay blank. Show procs and preview include all three buffs.
+
+Divine Toll closes gaps based on the earlier abilities' cooldown readiness; an unlearned Beacon does not reserve a position. All three are controlled by Show abilities.

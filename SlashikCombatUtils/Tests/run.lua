@@ -45,7 +45,12 @@ function methods:GetStringHeight()
     return (newlines + 1) * 14
 end
 function methods:SetTexture(value) self.texture = value end
-function methods:SetText(value) self.text = value end
+function methods:SetFont() self.hasFont = true end
+function methods:SetFontObject() self.hasFont = true end
+function methods:SetText(value)
+    assert(not self.isFontString or self.hasFont, "FontString:SetText(): Font not set")
+    self.text = value
+end
 function methods:HasFocus() return false end
 function methods:GetText() return self.text end
 function methods:EnableMouse(on) self.mouse = on end
@@ -53,7 +58,11 @@ function methods:SetEnabled(on) self.enabled = on end
 function methods:SetChecked(on) self.checked = on end
 function methods:GetChecked() return self.checked end
 function methods:SetColorTexture(r, g, b) self.color = { r, g, b } end
-function methods:CreateFontString() return object() end
+function methods:CreateFontString(name, _, template)
+    local region = object(name)
+    region.isFontString, region.hasFont = true, template ~= nil
+    return region
+end
 function methods:CreateLine() error("Native Line rendering must not be used") end
 function methods:CreateTexture() return object() end
 function methods:SetRotation(angle) assert(type(angle) == "number"); self.rotation = angle end
@@ -113,7 +122,7 @@ end }
 
 SOUNDKIT={RAID_WARNING=1,READY_CHECK=2,ALARM_CLOCK_WARNING_3=3,IG_QUEST_LOG_OPEN=4,MAP_PING=5,LEVEL_UP=6}
 for _, file in ipairs({ "ModuleConfig.lua", "SettingsHelper.lua", "ModuleSettingsHelper.lua", "TrackerFrameHelper.lua",
-    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/FocusAlertInterrupt.lua", "Modules/BattleResLust.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
+    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/FocusAlertInterrupt.lua", "Modules/BattleResLust.lua", "Modules/HolyPaladinCursor.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "HolyPaladinCursorSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
     assert(loadfile(file))("SlashikCombatUtils", addon)
 end
 local startup = frames[#frames]
@@ -599,7 +608,7 @@ settingsWindow.rows.consumables.down.scripts.OnClick()
 assert(addon:GetModuleDisplayOrder()[1] == "boneShield")
 addon:GetSettings().moduleOrder = { "unknown", "consumables", "consumables" }
 local cleanOrder = addon:GetModuleDisplayOrder()
-assert(cleanOrder[1] == "consumables" and cleanOrder[2] == "boneShield" and #cleanOrder == 9)
+assert(cleanOrder[1] == "consumables" and cleanOrder[2] == "boneShield" and #cleanOrder == 10)
 assert(addon.moduleOrder[1] == "boneShield", "Display ordering does not change startup order")
 print("PASS: saved module ordering, arrows, boundaries, stale entries and combat guard")
 
@@ -1143,3 +1152,480 @@ assert(not addon:IsModuleEnabled("ironfur") and addon:GetSettings().ironfur.x==0
 SlashikCombatUtilsCharDB=charBefore
 assert(addon:GetSettings().ironfur.x==123)
 print("PASS: Guardian Ironfur thresholds, timer/Rage layout, restrictions, recycled viewers, previews and per-character settings")
+
+-- Holy Shock cursor availability: ready charges, usability, and display-only secrets.
+local holy=addon.modules.holyPaladinCursor
+assert(not addon:IsModuleEnabled("holyPaladinCursor") and addon.moduleConfig.holyPaladinCursor.scope=="character")
+class,spec,dead,combat="PALADIN",65,false,false
+local holyCharges,holyUsable={currentCharges=1,maxCharges=2},true
+function GetCursorPosition() return 600,400 end
+C_Spell.GetSpellCharges=function(id) assert(id==20473); return holyCharges end
+C_Spell.IsSpellUsable=function(id) assert(id==20473); return holyUsable end
+function methods:SetAlphaFromBoolean(value,on,off)
+    self.booleanAlpha=value
+    if rawequal(value,SECRET) then self.alpha=SECRET else self.alpha=value and on or off end
+end
+local curveEvaluations=0
+C_CurveUtil={CreateCurve=function()
+    local curve={}
+    function curve:AddPoint() end
+    function curve:Evaluate(value)
+        curveEvaluations=curveEvaluations+1
+        assert(not rawequal(value,SECRET), "Addon numeric curves reject secret arguments")
+        return value
+    end
+    return curve
+end}
+local holyCooldownZero=true
+C_Spell.GetSpellCooldownDuration=function(id,ignoreGCD)
+    assert(id==20473 and ignoreGCD, "Availability must ignore the global cooldown")
+    return {IsZero=function() return holyCooldownZero end}
+end
+addon:SetModuleEnabled("holyPaladinCursor",true)
+assert(holy.frame:IsShown() and holy.frame.alpha==1 and holy.usableFrame.alpha==1 and holy.count.text==1)
+holyCharges.currentCharges=0; holy:Update(); assert(holy.frame.alpha==0)
+holyCharges.currentCharges=2; holy:Update(); assert(holy.frame.alpha==1 and holy.count.text==2)
+holyUsable=false; holy:Update(); assert(holy.usableFrame.alpha==0)
+-- Combat makes charge/usability data opaque; native boolean display must remain usable.
+holyUsable=SECRET; holyCharges.currentCharges=SECRET; holyCooldownZero=SECRET
+combat=true; holy.events.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED")
+assert(rawequal(holy.frame.booleanAlpha,SECRET) and rawequal(holy.frame.alpha,SECRET))
+assert(rawequal(holy.usableFrame.booleanAlpha,SECRET) and curveEvaluations==0 and rawequal(holy.count.text,SECRET))
+holyCooldownZero=true; holyUsable=true; holy:Update(); assert(holy.frame.alpha==1 and holy.usableFrame.alpha==1)
+holyCooldownZero=false; holy:Update(); assert(holy.frame.alpha==0)
+holyCooldownZero=true; holyUsable=false; holy:Update(); assert(holy.usableFrame.alpha==0)
+holyUsable=true
+local getHolyDuration=C_Spell.GetSpellCooldownDuration
+C_Spell.GetSpellCooldownDuration=nil; holy:Update(); assert(holy.frame.alpha==0 and holy.usableFrame.alpha==0)
+C_Spell.GetSpellCooldownDuration=function() error("restricted") end
+holy:Update(); assert(holy.frame.alpha==0 and holy.usableFrame.alpha==0)
+C_Spell.GetSpellCooldownDuration=getHolyDuration
+-- A regular-cooldown variant follows the same supported boolean path.
+holyCharges=nil; holyCooldownZero=SECRET
+holy:Update(); assert(rawequal(holy.frame.booleanAlpha,SECRET) and holy.count.text=="")
+combat=false
+C_Spell.GetSpellCharges=function() error("unavailable") end
+holy:Update(); assert(holy.frame.alpha==0 and holy.usableFrame.alpha==0)
+holy:StartPreview(); assert(holy.frame.alpha==1 and holy.usableFrame.alpha==1 and holy.count.text=="2")
+combat=true; holy.events.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED"); assert(not holy.preview and holy.frame.alpha==0)
+combat=false; spec=66; holy:Update(); assert(not holy.frame:IsShown())
+spec=65; dead=true; holy:Update(); assert(not holy.frame:IsShown())
+dead=false; class="DRUID"; holy:Update(); assert(not holy.frame:IsShown())
+class="PALADIN"; holy:Update(); assert(holy.frame:IsShown())
+addon:SelectSettingsModule("holyPaladinCursor"); assert(settingsWindow.pages.holyPaladinCursor:IsShown())
+local cursorChar=SlashikCombatUtilsCharDB
+addon:GetSettings().holyPaladinCursor.x=123
+SlashikCombatUtilsCharDB=nil
+assert(not addon:IsModuleEnabled("holyPaladinCursor") and addon:GetSettings().holyPaladinCursor.x==40)
+SlashikCombatUtilsCharDB=cursorChar
+assert(addon:GetSettings().holyPaladinCursor.x==123)
+holy:Disable(); assert(not holy.frame:IsShown() and not next(holy.events.events) and not holy.events.scripts.OnUpdate)
+print("PASS: Holy cursor charges/usability, opaque alpha, API fallback, spec/death gate, preview, settings isolation and cleanup")
+
+-- Infusion uses independent native overlay state, never Holy Shock readiness.
+do
+    local infusionAura=nil
+    C_UnitAuras.GetPlayerAuraBySpellID=function(id) assert(id==54149); return infusionAura end
+    C_Spell.GetSpellCharges=function() return {currentCharges=0,maxCharges=2} end
+    class,spec,dead,combat="PALADIN",65,false,false
+    holy:Enable(); assert(not holy.infusionFrame:IsShown())
+    local oldShockPoint,oldProcPoint=holy.frame.SetPoint,holy.infusionFrame.SetPoint
+    local shockX,procX
+    holy.frame.SetPoint=function(_,_,_,_,x) shockX=x end
+    holy.infusionFrame.SetPoint=function(_,_,_,_,x) procX=x end
+    local cursorSettings=addon:GetSettings().holyPaladinCursor
+    local savedX=cursorSettings.x
+    for _,offset in ipairs({40,-40,0}) do
+        cursorSettings.x=offset; holy:Position()
+        assert(shockX==600+math.abs(offset))
+        assert(procX==600+(offset==0 and -(cursorSettings.size+cursorSettings.padding) or -math.abs(offset)))
+    end
+    cursorSettings.x=savedX
+    holy.frame.SetPoint,holy.infusionFrame.SetPoint=oldShockPoint,oldProcPoint
+    infusionAura={applications=2}; holy.events.scripts.OnEvent(nil,"UNIT_AURA","player")
+    assert(holy.infusionCount.text==2)
+    assert(holy.infusionFrame:IsShown() and holy.frame.alpha==0, "Proc independent of Holy Shock charges")
+    infusionAura=nil; holy.events.scripts.OnEvent(nil,"UNIT_AURA","player")
+    assert(not holy.infusionFrame:IsShown() and holy.infusionCount.text=="")
+    combat=true
+    C_UnitAuras.GetPlayerAuraBySpellID=function() error("restricted") end
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",54149)
+    assert(holy.infusionFrame:IsShown())
+    holy.events.scripts.OnEvent(nil,"UNIT_AURA","player")
+    assert(holy.infusionFrame:IsShown(), "Restricted aura must not clear known proc")
+    local savedViewer, savedInfo, savedDisplayCount=BuffIconCooldownViewer,C_CooldownViewer.GetCooldownViewerCooldownInfo,C_UnitAuras.GetAuraApplicationDisplayCount
+    local infusionItem={cooldownID=54149,auraDataUnit="player",auraInstanceID=17}
+    BuffIconCooldownViewer={itemFramePool={EnumerateActive=function() local done=false; return function() if not done then done=true; return infusionItem end end end}}
+    C_CooldownViewer.GetCooldownViewerCooldownInfo=function() return {spellID=54149} end
+    C_UnitAuras.GetAuraApplicationDisplayCount=function(_,id) assert(id==17); return SECRET end
+    holy:Update(); assert(rawequal(holy.infusionCount.text,SECRET), "Opaque native count forwarded")
+    C_UnitAuras.GetAuraApplicationDisplayCount=function() error("restricted") end
+    infusionItem.GetApplicationsFontString=function() return {GetText=function() return "2" end} end
+    holy:Update(); assert(holy.infusionCount.text=="2", "Native viewer text fallback")
+    C_CooldownViewer.GetCooldownViewerCooldownInfo=function() return {spellID=99999} end
+    holy:Update(); assert(holy.infusionCount.text=="", "Recycled viewer cannot leave stale stacks")
+    BuffIconCooldownViewer,C_CooldownViewer.GetCooldownViewerCooldownInfo,C_UnitAuras.GetAuraApplicationDisplayCount=savedViewer,savedInfo,savedDisplayCount
+
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_HIDE",99999)
+    assert(holy.infusionFrame:IsShown(), "Ignore unrelated overlays")
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_HIDE")
+    assert(not holy.infusionFrame:IsShown(), "Nil overlay hide clears every proc")
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",54149)
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_HIDE",54149)
+    assert(not holy.infusionFrame:IsShown())
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",SECRET)
+    assert(not holy.infusionFrame:IsShown())
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",54149)
+    dead=true; holy:Update(); assert(not holy.infusionFrame:IsShown() and not holy.infusionActive)
+    dead=false; holy:Update(); assert(not holy.infusionFrame:IsShown())
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",54149)
+    spec=66; holy:Update(); assert(not holy.infusionFrame:IsShown() and not holy.infusionActive)
+    spec=65; combat=false; holy:Update()
+    holy:StartPreview(); assert(holy.infusionFrame:IsShown() and holy.infusionCount.text=="2")
+    holy:StopPreview(); assert(not holy.infusionFrame:IsShown())
+    holy:StartPreview(); combat=true; holy.events.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED")
+    assert(not holy.preview and not holy.infusionFrame:IsShown())
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",54149)
+    holy:Disable(); assert(not holy.infusionFrame:IsShown() and not holy.infusionActive and not next(holy.events.events))
+    combat=false
+end
+print("PASS: Infusion native proc events, independent icon, aura resync, restrictions, preview and lifecycle")
+
+-- Cursor category visibility is independent in live mode and preview.
+do
+    local s=addon:GetSettings().holyPaladinCursor
+    assert(s.showProcs and s.showAbilities, "Existing settings enable both categories by default")
+    class,spec,dead,combat="PALADIN",65,false,false
+    C_Spell.GetSpellCharges=function() return {currentCharges=2,maxCharges=2} end
+    holyUsable=true
+    C_UnitAuras.GetPlayerAuraBySpellID=function() return {applications=2} end
+    holy:Enable()
+    assert(holy.frame:IsShown() and holy.infusionFrame:IsShown())
+    s.showAbilities=false; holy:Update()
+    assert(not holy.frame:IsShown() and holy.count.text=="" and holy.infusionFrame:IsShown())
+    local availability=holy.ApplyAvailability
+    holy.ApplyAvailability=function() error("Hidden abilities must not query availability") end
+    holy:Update()
+    holy.ApplyAvailability=availability
+    -- With only procs visible, cursor movement still happens every frame.
+    local position=holy.Position
+    local moved=0; holy.Position=function() moved=moved+1 end
+    holy.elapsed=0; holy.events.scripts.OnUpdate(nil,0.01); assert(moved==1)
+    holy.Position=position
+    s.showProcs=false; holy:Update()
+    assert(not holy.frame:IsShown() and not holy.infusionFrame:IsShown() and holy.infusionCount.text=="")
+    holy:StartPreview()
+    assert(not holy.frame:IsShown() and not holy.infusionFrame:IsShown())
+    s.showAbilities=true; holy:Update()
+    assert(holy.frame:IsShown() and not holy.infusionFrame:IsShown())
+    s.showAbilities=false; s.showProcs=true; holy:Update()
+    assert(not holy.frame:IsShown() and holy.infusionFrame:IsShown() and holy.infusionCount.text=="2")
+    holy:StopPreview()
+    -- Hidden procs retain native event state, so re-enabling does not lose a proc.
+    combat=true; s.showProcs=false
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",54149)
+    assert(not holy.infusionFrame:IsShown())
+    s.showProcs=true; holy:Update(); assert(holy.infusionFrame:IsShown())
+    -- Category controls are registered, save values, and refresh immediately.
+    combat=false; addon:SelectSettingsModule("holyPaladinCursor")
+    local procControl,abilityControl
+    for _,frame in ipairs(frames) do
+        if frame.module=="holyPaladinCursor" and frame.label then
+            if frame.label.text=="Show procs (left)" then procControl=frame end
+            if frame.label.text=="Show abilities (right)" then abilityControl=frame end
+        end
+    end
+    assert(procControl and abilityControl)
+    procControl:SetChecked(false); procControl.scripts.OnClick(procControl)
+    abilityControl:SetChecked(true); abilityControl.scripts.OnClick(abilityControl)
+    assert(not s.showProcs and s.showAbilities and not holy.infusionFrame:IsShown() and holy.frame:IsShown())
+    local currentChar=SlashikCombatUtilsCharDB
+    SlashikCombatUtilsCharDB=nil
+    local fresh=addon:GetSettings().holyPaladinCursor
+    assert(fresh.showProcs and fresh.showAbilities)
+    SlashikCombatUtilsCharDB=currentChar
+    assert(not addon:GetSettings().holyPaladinCursor.showProcs and addon:GetSettings().holyPaladinCursor.showAbilities)
+    holy:Disable()
+end
+print("PASS: independent cursor category toggles, preview, proc-only movement, settings controls and character persistence")
+
+-- Beacon of Virtue follows Holy Shock in the ability row, using native opacity
+-- gates for combat selection rather than branching on restricted readiness.
+do
+    local s=addon:GetSettings().holyPaladinCursor
+    s.showAbilities=true; s.showProcs=false
+    class,spec,dead,combat="PALADIN",65,false,false
+    local beaconKnown,shockCount,shockReady,beaconReady,beaconUsable=true,2,true,true,true
+    local oldPlayerSpell,oldKnown=IsPlayerSpell,IsSpellKnown
+    function IsPlayerSpell(id) return id==200025 and beaconKnown end
+    function IsSpellKnown() return false end
+    C_Spell.GetSpellCharges=function(id) assert(id==20473); return {currentCharges=shockCount,maxCharges=2} end
+    C_Spell.GetSpellCooldownDuration=function(id,ignoreGCD)
+        assert(ignoreGCD)
+        if id==20473 then return {IsZero=function() return shockReady end} end
+        assert(id==200025); return {IsZero=function() return beaconReady end}
+    end
+    C_Spell.IsSpellUsable=function(id) if id==20473 then return true end; assert(id==200025); return beaconUsable end
+    holy:Enable()
+    local first,second=holy.beaconSlots[1],holy.beaconSlots[2]
+    assert(first:IsShown() and second:IsShown() and first.alpha==0 and second.alpha==1)
+    assert(second.readyFrame.alpha==1 and second.usableFrame.alpha==1)
+    shockCount=0; holy:Update(); assert(first.alpha==1 and second.alpha==0 and holy.frame.alpha==0)
+    shockCount=1; holy:Update(); assert(first.alpha==0 and second.alpha==1 and holy.frame.alpha==1)
+    beaconReady=false; holy:Update(); assert(second.readyFrame.alpha==0)
+    beaconReady=true; beaconUsable=false; holy:Update(); assert(second.usableFrame.alpha==0)
+    beaconUsable=true; beaconKnown=false; holy:Update(); assert(not first:IsShown() and not second:IsShown())
+    beaconKnown=true; shockCount=SECRET; shockReady=SECRET; beaconReady=SECRET; beaconUsable=SECRET
+    combat=true; holy:Update()
+    assert(rawequal(first.booleanAlpha,SECRET) and rawequal(second.booleanAlpha,SECRET))
+    assert(rawequal(first.readyFrame.booleanAlpha,SECRET) and rawequal(second.usableFrame.booleanAlpha,SECRET))
+    -- Record the complementary outputs without inspecting the opaque input.
+    local setter=methods.SetAlphaFromBoolean
+    first.SetAlphaFromBoolean=function(self,value,on,off) assert(rawequal(value,SECRET) and on==0 and off==1); setter(self,value,on,off) end
+    second.SetAlphaFromBoolean=function(self,value,on,off) assert(rawequal(value,SECRET) and on==1 and off==0); setter(self,value,on,off) end
+    holy:Update()
+    first.SetAlphaFromBoolean=nil; second.SetAlphaFromBoolean=nil
+    C_Spell.GetSpellCooldownDuration=function() error("unavailable") end
+    holy:Update(); assert(first.alpha==0 and second.alpha==0 and first.readyFrame.alpha==0)
+    s.showAbilities=false; holy:Update(); assert(not first:IsShown() and not second:IsShown())
+    s.showAbilities=true; combat=false; holy:StartPreview()
+    assert(first:IsShown() and second:IsShown() and first.alpha==0 and second.alpha==1 and second.readyFrame.alpha==1)
+    local oldPoint=second.SetPoint
+    local secondX
+    second.SetPoint=function(_,_,_,_,x) secondX=x end
+    holy:Position(); assert(secondX==600+math.abs(s.x)+s.size+s.padding)
+    second.SetPoint=oldPoint
+    holy:Disable(); assert(not first:IsShown() and not second:IsShown())
+    IsPlayerSpell,IsSpellKnown=oldPlayerSpell,oldKnown
+end
+print("PASS: Beacon of Virtue priority, compaction, known/cooldown/usability gates, secret selection, preview and cleanup")
+
+-- Padding changes the gap without shifting the first ability or losing compaction.
+do
+    local s=addon:GetSettings().holyPaladinCursor
+    assert(s.padding==8, "Padding preserves the original 8px gap")
+    s.showAbilities=true; s.showProcs=false
+    class,spec,dead,combat="PALADIN",65,false,false
+    holy:Enable(); holy:StartPreview()
+    local first,second=holy.beaconSlots[1],holy.beaconSlots[2]
+    local firstPoint,secondPoint=first.SetPoint,second.SetPoint
+    local firstX,secondX
+    first.SetPoint=function(_,_,_,_,x) firstX=x end
+    second.SetPoint=function(_,_,_,_,x) secondX=x end
+    for _,padding in ipairs({0,24,100}) do
+        s.padding=padding; holy:Position()
+        assert(firstX==600+math.abs(s.x) and secondX-firstX==s.size+padding)
+    end
+    -- Submit the registered setting and verify it updates the active preview.
+    s.padding=8; addon:SelectSettingsModule("holyPaladinCursor")
+    local paddingBox
+    for _,frame in ipairs(frames) do
+        if frame.module=="holyPaladinCursor" and frame.text=="8" and frame.scripts.OnEnterPressed then paddingBox=frame end
+    end
+    assert(paddingBox)
+    paddingBox:SetText("16"); paddingBox.scripts.OnEnterPressed(paddingBox)
+    assert(s.padding==16 and secondX-firstX==s.size+16)
+    paddingBox:SetText("-1"); paddingBox.scripts.OnEnterPressed(paddingBox)
+    assert(s.padding==16)
+    local currentChar=SlashikCombatUtilsCharDB
+    SlashikCombatUtilsCharDB=nil
+    assert(addon:GetSettings().holyPaladinCursor.padding==8)
+    SlashikCombatUtilsCharDB=currentChar
+    assert(addon:GetSettings().holyPaladinCursor.padding==16)
+    s.padding=101; assert(addon:GetSettings().holyPaladinCursor.padding==8)
+    s.padding=16
+    -- Ready Beacon moves to the unchanged first slot while Holy Shock recharges.
+    holy:StopPreview()
+    local oldPlayerSpell,oldKnown=IsPlayerSpell,IsSpellKnown
+    IsPlayerSpell=function(id) return id==200025 end; IsSpellKnown=function() return false end
+    C_Spell.GetSpellCharges=function() return {currentCharges=0,maxCharges=2} end
+    C_Spell.GetSpellCooldownDuration=function() return {IsZero=function() return true end} end
+    C_Spell.IsSpellUsable=function() return true end
+    holy:Update()
+    assert(first.alpha==1 and second.alpha==0 and firstX==600+math.abs(s.x))
+    first.SetPoint,second.SetPoint=firstPoint,secondPoint
+    IsPlayerSpell,IsSpellKnown=oldPlayerSpell,oldKnown
+    holy:Disable()
+end
+print("PASS: cursor padding defaults/validation, settings submission, preview spacing, compaction and character persistence")
+
+-- Additional Holy buffs share the left proc row and preserve opaque native state.
+do
+    local s=addon:GetSettings().holyPaladinCursor
+    s.showProcs=true; s.showAbilities=false
+    class,spec,dead,combat="PALADIN",65,false,false
+    local auras={[414273]={applications=2},[223819]={applications=1}}
+    C_UnitAuras.GetPlayerAuraBySpellID=function(id) return auras[id] end
+    holy:Enable()
+    local hand,purpose=holy.procFrames.hand,holy.procFrames.purpose
+    assert(hand:IsShown() and hand.count.text==2 and purpose:IsShown() and purpose.count.text==1)
+    local coordinates={}
+    for key,frame in pairs(holy.procFrames) do frame.SetPoint=function(_,_,_,_,x) coordinates[key]=x end end
+    holy:Position()
+    assert(coordinates.infusion==coordinates.hand and coordinates.hand==coordinates.purpose, "First placement of each proc is adjacent to cursor")
+    for _,frame in pairs(holy.procFrames) do frame.SetPoint=nil end
+    combat=true
+    C_UnitAuras.GetPlayerAuraBySpellID=function() error("restricted") end
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_HIDE",223819)
+    assert(not purpose:IsShown())
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",223819)
+    assert(purpose:IsShown() and not hand:IsShown())
+    holy.events.scripts.OnEvent(nil,"UNIT_AURA","player"); assert(purpose:IsShown())
+    local savedViewer,savedInfo,savedCount=BuffIconCooldownViewer,C_CooldownViewer.GetCooldownViewerCooldownInfo,C_UnitAuras.GetAuraApplicationDisplayCount
+    local active=SECRET
+    local item={cooldownID=500,auraDataUnit="player",auraInstanceID=71,IsActive=function() return active end}
+    BuffIconCooldownViewer={itemFramePool={EnumerateActive=function() local done=false; return function() if not done then done=true; return item end end end}}
+    C_CooldownViewer.GetCooldownViewerCooldownInfo=function() return {spellID=1242008,linkedSpellIDs={414273}} end
+    C_UnitAuras.GetAuraApplicationDisplayCount=function(_,id) assert(id==71); return SECRET end
+    holy:Update()
+    assert(hand:IsShown() and rawequal(hand.booleanAlpha,SECRET) and rawequal(hand.count.text,SECRET))
+    active=false; holy:Update(); assert(hand.alpha==0)
+    C_CooldownViewer.GetCooldownViewerCooldownInfo=function() return {spellID=1234} end
+    holy:Update(); assert(not hand:IsShown() and hand.count.text=="")
+    C_CooldownViewer.GetCooldownViewerCooldownInfo=function() return {spellID=414273} end
+    item.auraDataUnit="target"; holy:Update(); assert(not hand:IsShown())
+    BuffIconCooldownViewer,C_CooldownViewer.GetCooldownViewerCooldownInfo,C_UnitAuras.GetAuraApplicationDisplayCount=savedViewer,savedInfo,savedCount
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_HIDE",nil)
+    assert(not purpose:IsShown())
+    combat=false; auras={}; C_UnitAuras.GetPlayerAuraBySpellID=function(id) return auras[id] end
+    holy:StartPreview(); assert(hand:IsShown() and purpose:IsShown() and hand.count.text=="2")
+    s.showProcs=false; holy:Update(); assert(not hand:IsShown() and not purpose:IsShown())
+    s.showProcs=true; holy:StopPreview(); assert(not hand:IsShown() and not purpose:IsShown())
+    holy.events.scripts.OnEvent(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",223819)
+    dead=true; holy:Update(); assert(not purpose:IsShown())
+    dead=false; holy:Disable(); assert(not hand:IsShown() and not purpose:IsShown() and purpose.count.text=="")
+end
+print("PASS: Hand of Divinity and Divine Purpose IDs, native opacity, stacks, recycled viewer guards, padding and lifecycle")
+
+-- Proc icons close gaps in priority order, including opaque Hand activity.
+do
+    local s=addon:GetSettings().holyPaladinCursor
+    s.showProcs=true; s.showAbilities=false; s.padding=13
+    class,spec,dead,combat="PALADIN",65,false,false
+    local ids={54149,414273,223819}
+    local auras={}
+    C_UnitAuras.GetPlayerAuraBySpellID=function(id) return auras[id] end
+    holy:Enable()
+    local function visibleSlots(key)
+        local result={}
+        for _,frame in ipairs(holy.procVariants[key]) do
+            local visible=frame:IsShown() and frame.alpha==1
+            for _,gate in ipairs(frame.gates) do visible=visible and gate.frame.alpha==1 end
+            if visible then result[#result+1]=frame.procSlot end
+        end
+        return result
+    end
+    local keys={"infusion","hand","purpose"}
+    for mask=0,7 do
+        auras={}
+        for i,id in ipairs(ids) do if math.floor(mask/2^(i-1))%2==1 then auras[id]={applications=i} end end
+        holy:SyncInfusion(); holy:Update()
+        local slot=0
+        for i,key in ipairs(keys) do
+            local placements=visibleSlots(key)
+            if auras[ids[i]] then
+                assert(#placements==1 and placements[1]==slot, "Active procs pack nearest the cursor")
+                slot=slot+1
+            else assert(#placements==0) end
+        end
+    end
+    holy:StartPreview()
+    for i,key in ipairs(keys) do local slots=visibleSlots(key); assert(#slots==1 and slots[1]==i-1) end
+    holy:StopPreview()
+    local savedViewer,savedInfo=BuffIconCooldownViewer,C_CooldownViewer.GetCooldownViewerCooldownInfo
+    combat=true
+    C_UnitAuras.GetPlayerAuraBySpellID=function() error("restricted") end
+    local item={cooldownID=500,auraDataUnit="player",IsActive=function() return SECRET end}
+    BuffIconCooldownViewer={itemFramePool={EnumerateActive=function() local done=false; return function() if not done then done=true; return item end end end}}
+    C_CooldownViewer.GetCooldownViewerCooldownInfo=function() return {spellID=414273} end
+    holy.procActive.infusion=false; holy.infusionActive=false; holy.procActive.purpose=true
+    local setter=methods.SetAlphaFromBoolean
+    -- Simulate native display evaluation for both opaque outcomes, never in addon Lua.
+    for _,nativeValue in ipairs({false,true}) do
+        methods.SetAlphaFromBoolean=function(self,value,on,off)
+            if rawequal(value,SECRET) then self.alpha=nativeValue and on or off; self.booleanAlpha=value
+            else setter(self,value,on,off) end
+        end
+        holy:Update()
+        local slots=visibleSlots("purpose")
+        assert(#slots==1 and slots[1]==(nativeValue and 1 or 0))
+        local handSlots=visibleSlots("hand"); assert(#handSlots==(nativeValue and 1 or 0))
+    end
+    methods.SetAlphaFromBoolean=setter
+    -- A recycled/missing Hand source occupies no slot and cannot leave stale copies.
+    C_CooldownViewer.GetCooldownViewerCooldownInfo=function() return {spellID=1234} end
+    holy:Update(); local slots=visibleSlots("purpose"); assert(#slots==1 and slots[1]==0)
+    s.showProcs=false; holy:Update()
+    for _,key in ipairs(keys) do assert(#visibleSlots(key)==0) end
+    BuffIconCooldownViewer,C_CooldownViewer.GetCooldownViewerCooldownInfo=savedViewer,savedInfo
+    combat=false; holy:Disable()
+    for _,variants in pairs(holy.procVariants) do for _,frame in ipairs(variants) do assert(not frame:IsShown() and frame.count.text=="") end end
+end
+print("PASS: proc compaction for all active subsets, opaque Hand state, previews and cleanup")
+
+-- Divine Toll follows ready Holy Shock and learned Beacon, compacting all cooldown subsets.
+do
+    local s=addon:GetSettings().holyPaladinCursor
+    s.showAbilities=true; s.showProcs=false; s.padding=17
+    class,spec,dead,combat="PALADIN",65,false,false
+    local oldPlayerSpell,oldKnown=IsPlayerSpell,IsSpellKnown
+    local beaconKnown,tollKnown=true,true
+    local ready={[20473]=true,[200025]=true,[375576]=true}
+    local tollUsable=true
+    IsPlayerSpell=function(id) return (id==200025 and beaconKnown) or (id==375576 and tollKnown) end
+    IsSpellKnown=function() return false end
+    C_Spell.GetSpellCharges=function() return {currentCharges=ready[20473] and 1 or 0} end
+    C_Spell.GetSpellCooldownDuration=function(id,ignoreGCD) assert(ignoreGCD); return {IsZero=function() return ready[id] end} end
+    C_Spell.IsSpellUsable=function(id) if id==375576 then return tollUsable end; return true end
+    local function visibleSlots()
+        local result={}
+        for _,slot in ipairs(holy.tollSlots) do
+            local shown=slot:IsShown() and slot.alpha==1 and slot.readyFrame.alpha==1 and slot.usableFrame.alpha==1
+            for _,gate in ipairs(slot.gates) do shown=shown and gate.frame.alpha==1 end
+            if shown then result[#result+1]=slot.abilitySlot end
+        end
+        return result
+    end
+    holy:Enable()
+    for mask=0,7 do
+        ready[20473]=mask%2==1; ready[200025]=math.floor(mask/2)%2==1; ready[375576]=math.floor(mask/4)%2==1
+        holy:Update()
+        local slots=visibleSlots()
+        if ready[375576] then assert(#slots==1 and slots[1]==(ready[20473] and 1 or 0)+(ready[200025] and 1 or 0))
+        else assert(#slots==0) end
+    end
+    beaconKnown=false; ready[20473]=false; ready[200025]=true; ready[375576]=true; holy:Update()
+    assert(visibleSlots()[1]==0, "Unlearned Beacon reserves no position")
+    ready[20473]=true; holy:Update(); assert(visibleSlots()[1]==1)
+    tollUsable=false; holy:Update(); assert(#visibleSlots()==0)
+    tollUsable=true; tollKnown=false; holy:Update(); assert(#visibleSlots()==0)
+    tollKnown=true; beaconKnown=true
+    -- Native alpha evaluates restricted readiness; addon Lua must not branch on it.
+    C_Spell.GetSpellCharges=function() return {currentCharges=SECRET} end
+    C_Spell.GetSpellCooldownDuration=function(id) return {IsZero=function() if id==20473 then return SECRET end; return ready[id] end} end
+    combat=true
+    local setter=methods.SetAlphaFromBoolean
+    for _,outcome in ipairs({false,true}) do
+        methods.SetAlphaFromBoolean=function(self,value,on,off)
+            if rawequal(value,SECRET) then self.alpha=outcome and on or off else setter(self,value,on,off) end
+        end
+        holy:Update(); local slots=visibleSlots(); assert(#slots==1 and slots[1]==(outcome and 2 or 1))
+    end
+    C_Spell.GetSpellCharges=function() return {currentCharges=1} end
+    C_Spell.GetSpellCooldownDuration=function(id) return {IsZero=function() if id==200025 then return SECRET end; return true end} end
+    for _,outcome in ipairs({false,true}) do
+        methods.SetAlphaFromBoolean=function(self,value,on,off)
+            if rawequal(value,SECRET) then self.alpha=outcome and on or off else setter(self,value,on,off) end
+        end
+        holy:Update(); local slots=visibleSlots(); assert(#slots==1 and slots[1]==(outcome and 2 or 1))
+    end
+    methods.SetAlphaFromBoolean=setter
+    combat=false; holy:StartPreview(); assert(visibleSlots()[1]==2)
+    local slot=holy.tollSlots[4]; local previous=slot.SetPoint; local slotX
+    slot.SetPoint=function(_,_,_,_,x) slotX=x end
+    holy:Position(); assert(slotX==600+math.abs(s.x)+2*(s.size+s.padding)); slot.SetPoint=previous
+    s.showAbilities=false; holy:Update(); assert(#visibleSlots()==0)
+    s.showAbilities=true; holy:Disable(); for _,frame in ipairs(holy.tollSlots) do assert(not frame:IsShown()) end
+    IsPlayerSpell,IsSpellKnown=oldPlayerSpell,oldKnown
+end
+print("PASS: Divine Toll priority, cooldown subsets, absent talent compaction, native secret gates, padding, preview and cleanup")

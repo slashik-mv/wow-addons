@@ -38,6 +38,14 @@ function addon:GetSettings()
             settings.modules[key] = shared[key].enabled
         end
     end
+    if type(settings.holyPaladinCursor) ~= "table" then settings.holyPaladinCursor = {} end
+    local cursor = settings.holyPaladinCursor
+    cursor.showProcs = cursor.showProcs ~= false
+    cursor.showAbilities = cursor.showAbilities ~= false
+    cursor.x = number(cursor.x, 40, -500, 500)
+    cursor.y = number(cursor.y, 0, -500, 500)
+    cursor.size = number(cursor.size, 40, 20, 100)
+    cursor.padding = number(cursor.padding, 8, 0, 100)
     local battle = settings.battleResLust
     for _, key in ipairs({"showRes", "showLust", "showInDungeon", "showInRaid", "showInWorld"}) do battle[key] = battle[key] ~= false end
     battle.layout = battle.layout == "normal" and "normal" or "compact"
