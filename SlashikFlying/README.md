@@ -1,6 +1,6 @@
 # SlashikFlying
 
-Standalone Retail Skyriding HUD with switchable themes, inspired by the supplied EllesmereUI screenshot. No libraries or EllesmereUI dependency. Retail Interface metadata: 120105.
+Standalone Retail Skyriding HUD with switchable themes, inspired by the supplied EllesmereUI screenshot. No libraries or EllesmereUI dependency. Retail Interface metadata: 120107.
 
 The display appears whenever Skyriding is available on the current mount or shapeshift form, including Druid flight form and while standing on the ground. It hides when Skyriding is unavailable, including after dismounting or leaving flight form, on ground-only mounts, and in steady-flight mode. Purple segments show Second Wind charges; blue-gray segments show vigor (Skyward Ascent charges), including recharge progress. The lower bar shows flight speed relative to base running speed. The right icon shows Whirling Surge and its cooldown. This is a status display; cast abilities using your existing action buttons/keybinds.
 

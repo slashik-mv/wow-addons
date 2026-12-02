@@ -1,8 +1,8 @@
-## Interface: 120105
+## Interface: 120107
 ## Title: Slashik Flying
 ## Notes: Compact Skyriding vigor, Second Wind, speed, and Whirling Surge display.
 ## Author: Slashik
-## Version: 1.6
+## Version: 1.7
 ## SavedVariables: SlashikFlyingDB
 ## IconTexture: Interface\AddOns\SlashikFlying\addonIcon
 
