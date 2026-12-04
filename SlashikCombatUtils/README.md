@@ -239,7 +239,7 @@ Soul Fragments use Soul Cleave's display count; unavailable resource values show
 
 ## Focus Alert Interrupt
 
-Enabled by default and configured per character in `/scu`. Defaults to the
+Disabled by default and configured per character in `/scu`. Defaults to the
 Auction Window Close sound with Speak a phrase unchecked. Existing saved choices
 are preserved. The selected sound is highlighted and marked in the list.
 Alerts with a spoken phrase (default text: Interrupt) or a selected sound when an enemy focus begins a cast
@@ -347,3 +347,20 @@ source. Stack text uses native display counts when available; missing counts
 stay blank. Show procs and preview include all three buffs.
 
 Divine Toll closes gaps based on the earlier abilities' cooldown readiness; an unlearned Beacon does not reserve a position. All three are controlled by Show abilities.
+
+Paladin Holy Cursor follows Divine Toll spell replacements: Lightsmith Holy Armaments uses the same last ability slot, with its current icon and cooldown.
+
+## Cursor Tracking
+
+An opt-in, per-character module for every class. Open `/scu`, enable Cursor Tracking,
+and select its page. The icon catalogue comes from Blizzard's Cooldown Manager.
+Search and drag tiles into the right-of-cursor row, or click to add. Drag onto an
+existing tile to insert before it; right-click to remove. Up to six entries are
+supported, nearest first, with native combat-safe gap closing. Abilities display
+when cooldown/charges permit casting (ignoring the GCD); buffs display while active.
+This mode does not test target range, line of sight, or resources. Combat buffs
+must be available in Blizzard's buff viewer. Unknown sources hide instead of
+assuming readiness. Item/equipment entries without spell IDs are excluded.
+Selections remain saved across spec changes, with unavailable entries suppressed.
+Size, padding, offsets, counts and previews are configurable. Preview stops on
+combat or when settings close. Catalogue discovery never changes Blizzard's layout.

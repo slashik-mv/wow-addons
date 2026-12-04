@@ -122,13 +122,15 @@ end }
 
 SOUNDKIT={RAID_WARNING=1,READY_CHECK=2,ALARM_CLOCK_WARNING_3=3,IG_QUEST_LOG_OPEN=4,MAP_PING=5,LEVEL_UP=6}
 for _, file in ipairs({ "ModuleConfig.lua", "SettingsHelper.lua", "ModuleSettingsHelper.lua", "TrackerFrameHelper.lua",
-    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/FocusAlertInterrupt.lua", "Modules/BattleResLust.lua", "Modules/HolyPaladinCursor.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "HolyPaladinCursorSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
+    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/FocusAlertInterrupt.lua", "Modules/BattleResLust.lua", "Modules/HolyPaladinCursor.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "HolyPaladinCursorSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
     assert(loadfile(file))("SlashikCombatUtils", addon)
 end
 local startup = frames[#frames]
 startup.scripts.OnEvent(startup, "ADDON_LOADED", "AnotherAddon")
 assert(SlashikCombatUtilsDB == nil)
 startup.scripts.OnEvent(startup, "ADDON_LOADED", "SlashikCombatUtils")
+for key in pairs(addon.moduleConfig) do assert(not addon:IsModuleEnabled(key), "Fresh modules default off") end
+addon:SetModuleEnabled("boneShield",true)
 local module = addon.modules.boneShield
 assert(module.enabled and module.frame:IsShown())
 assert(module.events.events.UNIT_AURA == "player")
@@ -608,7 +610,7 @@ settingsWindow.rows.consumables.down.scripts.OnClick()
 assert(addon:GetModuleDisplayOrder()[1] == "boneShield")
 addon:GetSettings().moduleOrder = { "unknown", "consumables", "consumables" }
 local cleanOrder = addon:GetModuleDisplayOrder()
-assert(cleanOrder[1] == "consumables" and cleanOrder[2] == "boneShield" and #cleanOrder == 10)
+assert(cleanOrder[1] == "consumables" and cleanOrder[2] == "boneShield" and #cleanOrder == #addon.moduleOrder)
 assert(addon.moduleOrder[1] == "boneShield", "Display ordering does not change startup order")
 print("PASS: saved module ordering, arrows, boundaries, stale entries and combat guard")
 
@@ -675,6 +677,7 @@ C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
     end
     return auras[index]
 end
+addon:SetModuleEnabled("beacons",true)
 beacon:Update()
 assert(beacon.frame:IsShown() and beacon.icons[1]:IsShown() and beacon.icons[2]:IsShown())
 own.party153563, own.player156910 = {}, {}
@@ -950,7 +953,7 @@ print("PASS: Vengeance gate, Fury/souls, buff duration, colors/bounce, secret di
 
 local focus=addon.modules.focusInterrupt
 focus:Disable()
-assert(addon:IsModuleEnabled("focusInterrupt"))
+assert(not addon:IsModuleEnabled("focusInterrupt"))
 assert(addon:GetSettings().focusInterrupt.ttsMode==false)
 assert(addon:GetSettings().focusInterrupt.soundName=="Auction Window Close")
 addon:GetSettings().focusInterrupt.ttsMode=true
@@ -1629,3 +1632,127 @@ do
     IsPlayerSpell,IsSpellKnown=oldPlayerSpell,oldKnown
 end
 print("PASS: Divine Toll priority, cooldown subsets, absent talent compaction, native secret gates, padding, preview and cleanup")
+
+-- The final ability follows public talent overrides, including alternating Armaments.
+do
+    local oldBook, oldPlayer, oldKnown = C_SpellBook, IsPlayerSpell, IsSpellKnown
+    local oldCooldown, oldUsable, oldTexture = C_Spell.GetSpellCooldownDuration, C_Spell.IsSpellUsable, C_Spell.GetSpellTexture
+    local replacement=432459
+    C_SpellBook={FindSpellOverrideByID=function(id) if id==375576 then return replacement end; return id end}
+    IsPlayerSpell=function(id) return id==375576 end
+    IsSpellKnown=function() return false end
+    local seenCooldown,seenUsable
+    C_Spell.GetSpellCooldownDuration=function(id) seenCooldown=id; return {IsZero=function() return true end} end
+    C_Spell.IsSpellUsable=function(id) seenUsable=id; return true end
+    C_Spell.GetSpellTexture=function(id) return id end
+    holy.preview=nil; addon:GetSettings().holyPaladinCursor.showAbilities=true
+    holy.shockReady=true; holy.beaconReady=true
+    holy:UpdateToll()
+    assert(seenCooldown==432459 and seenUsable==432459 and holy.tollSlots[1].icon.texture==432459)
+    replacement=432472; holy:UpdateToll()
+    assert(seenCooldown==432472 and holy.tollSlots[1].icon.texture==432472)
+    replacement=375576; holy:UpdateToll(); assert(seenCooldown==375576)
+    C_SpellBook,IsPlayerSpell,IsSpellKnown=oldBook,oldPlayer,oldKnown
+    C_Spell.GetSpellCooldownDuration,C_Spell.IsSpellUsable,C_Spell.GetSpellTexture=oldCooldown,oldUsable,oldTexture
+end
+print("PASS: Lightsmith replacement icon, cooldown, usability and talent switching")
+
+-- Configurable cursor catalogue, native compaction, picker and character isolation.
+do
+    local tracker=addon.modules.cursorTracking
+    combat,dead=false,false
+    assert(not addon:IsModuleEnabled("cursorTracking"))
+    local oldViewer,oldSpell,oldEnum=C_CooldownViewer,C_Spell,Enum.CooldownViewerCategory
+    local oldUnit,oldFinder=C_UnitAuras.GetPlayerAuraBySpellID,addon.modules.holyPaladinCursor.FindProcViewer
+    Enum.CooldownViewerCategory={Essential=0,Utility=1,TrackedBuff=2,TrackedBar=3}
+    local info={
+        [11]={spellID=101,isKnown=true},[12]={spellID=102,isKnown=true},
+        [13]={spellID=103,isKnown=true,selfAura=true},[14]={spellID=104,isKnown=false},
+    }
+    C_CooldownViewer={GetCooldownViewerCategorySet=function(category)
+        if category==0 then return {11,12,14} elseif category==2 then return {13} else return {} end
+    end,GetCooldownViewerCooldownInfo=function(id) return info[id] end}
+    local availability,active={[101]=true,[102]=true},true
+    C_Spell={GetSpellName=function(id) return "Spell "..id end,GetSpellTexture=function(id) return id end,
+        GetSpellCooldownDuration=function(id,ignore) assert(ignore); return {IsZero=function() return availability[id] end} end,
+        GetSpellCharges=function() return nil end}
+    local item={IsActive=function() return active end,GetApplicationsFontString=function() return {GetText=function() return "2" end} end}
+    addon.modules.holyPaladinCursor.FindProcViewer=function(_,id) if id==103 then return item end end
+    addon:SetModuleEnabled("cursorTracking",true)
+    assert(#tracker.catalogue==3)
+    tracker:Select("ability:11"); tracker:Select("ability:12"); tracker:Select("buff:13")
+    assert(#addon:GetSettings().cursorTracking.selected==3)
+    local function visible(index)
+        local result={}
+        for _,frame in ipairs(tracker.variants[index]) do
+            local shown=frame:IsShown() and frame.alpha==1 and frame.active.alpha==1
+            for _,gate in ipairs(frame.gates) do shown=shown and gate.frame.alpha==1 end
+            if shown then result[#result+1]=frame.slot end
+        end
+        return result
+    end
+    for mask=0,7 do
+        availability[101]=mask%2==1; availability[102]=math.floor(mask/2)%2==1; active=math.floor(mask/4)%2==1
+        tracker:Update()
+        for index,on in ipairs({availability[101],availability[102],active}) do
+            local slots=visible(index)
+            if on then
+                local expected=0
+                if index>1 and availability[101] then expected=expected+1 end
+                if index>2 and availability[102] then expected=expected+1 end
+                assert(#slots==1 and slots[1]==expected)
+            else assert(#slots==0) end
+        end
+    end
+    availability[101]=SECRET; active=SECRET; combat=true; tracker:Update()
+    assert(tracker.variants[1][1].active.booleanAlpha==SECRET)
+    assert(tracker.variants[3][1].active.booleanAlpha==SECRET)
+    -- Unknown sources hide, without reusing stale visibility.
+    info[12]=nil; tracker:Update(); assert(#visible(2)==0)
+    combat=false; info[12]={spellID=102,isKnown=true}
+    tracker:Select("buff:13",1)
+    assert(addon:GetSettings().cursorTracking.selected[1]=="buff:13")
+    local firstFrame=tracker.variants[1][1]; tracker:Rebuild(); assert(tracker.variants[1][1]==firstFrame)
+    tracker:Remove(1); assert(addon:GetSettings().cursorTracking.selected[1]=="ability:11")
+    tracker:StartPreview(); assert(tracker.preview and #visible(1)==1)
+    combat=true; tracker:Update(); assert(not tracker.preview); combat=false
+    addon:SelectSettingsModule("cursorTracking")
+    assert(settingsWindow.pages.cursorTracking:IsShown())
+    -- Real settings drag-stop fallback inserts before the target, no cursor payload required.
+    local tiles={}
+    for _,frame in ipairs(frames) do
+        if frame.key and frame.scripts.OnDragStart and frame.scripts.OnDragStop then tiles[#tiles+1]=frame end
+    end
+    assert(#tiles>0)
+    local from, onto
+    for _,tile in ipairs(tiles) do
+        if tile.key=="buff:13" then from=tile end
+        if tile.key=="ability:11" and tile.scripts.OnReceiveDrag then onto=tile end
+    end
+    assert(from and onto)
+    local oldMouse=MouseIsOver
+    MouseIsOver=function(frame) return frame==onto end
+    from.scripts.OnDragStart(from); from.scripts.OnDragStop(from)
+    assert(addon:GetSettings().cursorTracking.selected[1]=="buff:13")
+    MouseIsOver=oldMouse
+    for id=15,18 do
+        tracker.catalogue[#tracker.catalogue+1]={key="ability:"..id,id=id,spellID=id,name="Extra "..id,kind="ability",icon=id}
+        tracker:Select("ability:"..id)
+    end
+    assert(#addon:GetSettings().cursorTracking.selected==6,"Selection is bounded to six")
+    local previousCatalogue=tracker.catalogue
+    C_CooldownViewer=nil; tracker:RefreshCatalogue()
+    assert(tracker.catalogue==previousCatalogue and tracker.catalogueError)
+    C_CooldownViewer={GetCooldownViewerCooldownInfo=function(id) return info[id] end}
+    local savedCharacter=SlashikCombatUtilsCharDB
+    SlashikCombatUtilsCharDB={settings={}}
+    assert(#addon:GetSettings().cursorTracking.selected==0 and not addon:IsModuleEnabled("cursorTracking"))
+    SlashikCombatUtilsCharDB=savedCharacter
+    tracker:Disable()
+    assert(not next(tracker.events.events) and not tracker.events.scripts.OnUpdate)
+    for _,variants in ipairs(tracker.variants) do for _,frame in ipairs(variants) do assert(not frame:IsShown()) end end
+    C_CooldownViewer,C_Spell,Enum.CooldownViewerCategory=oldViewer,oldSpell,oldEnum
+    C_UnitAuras.GetPlayerAuraBySpellID=oldUnit
+    addon.modules.holyPaladinCursor.FindProcViewer=oldFinder
+end
+print("PASS: configurable cursor catalogue, all active subsets, secret gates, drag/drop, pool reuse, preview, isolation and cleanup")

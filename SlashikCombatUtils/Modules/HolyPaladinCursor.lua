@@ -351,8 +351,31 @@ function module:UpdateBeacon()
 end
 -- Compaction uses cooldown readiness, independently of target/mana usability.
 -- Fixed copies let native alpha consume restricted booleans without Lua layout decisions.
+-- Resolve talent replacements (and Armaments' alternating spell) as public
+-- spellbook metadata. Cooldown/usable values still use native display gates.
+function module:GetTollSpell()
+    local spellID = TOLL
+    local resolve = C_SpellBook and C_SpellBook.FindSpellOverrideByID
+    if resolve then
+        local ok, override = pcall(resolve, spellID)
+        if ok and not secret(override) and type(override) == "number" and override > 0 then spellID = override end
+    end
+    if spellID == TOLL and self:IsAbilityKnown(432459) then
+        spellID = 432459 -- Holy Armaments / Holy Bulwark
+        if resolve then
+            local ok, override = pcall(resolve, spellID)
+            if ok and not secret(override) and type(override) == "number" and override > 0 then spellID = override end
+        end
+    end
+    return spellID
+end
 function module:UpdateToll()
-    local show = settings().showAbilities and (self.preview or self:IsAbilityKnown(TOLL))
+    local spellID = self:GetTollSpell()
+    local show = settings().showAbilities and (self.preview or self:IsAbilityKnown(spellID) or (spellID ~= TOLL and self:IsAbilityKnown(TOLL)))
+    if C_Spell and C_Spell.GetSpellTexture then
+        local ok, texture = pcall(C_Spell.GetSpellTexture, spellID)
+        if ok and texture then for _, slot in ipairs(self.tollSlots) do slot.icon:SetTexture(texture) end end
+    end
     for _, slot in ipairs(self.tollSlots) do
         slot:SetShown(show); slot:SetAlpha(0); slot.readyFrame:SetAlpha(0); slot.usableFrame:SetAlpha(0)
     end
@@ -370,9 +393,9 @@ function module:UpdateToll()
             shock, beacon = self.shockReady, self.beaconReady
             if not boolean(shock) or not boolean(beacon) then return end
             if not C_Spell or not C_Spell.GetSpellCooldownDuration or not C_Spell.IsSpellUsable then return end
-            local duration = C_Spell.GetSpellCooldownDuration(TOLL, true)
+            local duration = C_Spell.GetSpellCooldownDuration(spellID, true)
             if not duration then return end
-            ready, usable = duration:IsZero(), C_Spell.IsSpellUsable(TOLL)
+            ready, usable = duration:IsZero(), C_Spell.IsSpellUsable(spellID)
         end
         if not boolean(ready) or not boolean(usable) then return end
         local preceding = {shock, beacon}

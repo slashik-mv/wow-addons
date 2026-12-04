@@ -21,6 +21,20 @@ function addon:GetSettings()
         db.settings = type(legacy) == "table" and copySettings(legacy) or {}
     end
     local settings = db.settings
+    if type(settings.cursorTracking) ~= "table" then settings.cursorTracking = {} end
+    local cursor = settings.cursorTracking
+    cursor.x = number(cursor.x, 40, 0, 500)
+    cursor.y = number(cursor.y, 0, -500, 500)
+    cursor.size = number(cursor.size, 40, 20, 100)
+    cursor.padding = number(cursor.padding, 8, 0, 100)
+    cursor.showCounts = cursor.showCounts ~= false
+    local selected, seen = {}, {}
+    if type(cursor.selected) == "table" then
+        for _, key in ipairs(cursor.selected) do
+            if type(key) == "string" and key:match("^%a+:%d+$") and not seen[key] and #selected < 6 then selected[#selected+1]=key; seen[key]=true end
+        end
+    end
+    cursor.selected = selected
     if type(settings.modules) ~= "table" then settings.modules = {} end
     if type(SlashikCombatUtilsWarbandDB) ~= "table" then SlashikCombatUtilsWarbandDB = {} end
     local shared = SlashikCombatUtilsWarbandDB
