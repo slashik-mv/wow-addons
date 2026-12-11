@@ -14,7 +14,7 @@ local function object(name)
     if name then _G[name] = o end
     return o
 end
-for _, method in ipairs({ "SetSize", "SetPoint", "SetFrameStrata", "SetClampedToScreen", "SetMovable",
+for _, method in ipairs({ "EnableMouseWheel", "SetSize", "SetPoint", "SetFrameStrata", "SetClampedToScreen", "SetMovable",
     "SetHideCountdownNumbers", "RegisterForDrag", "SetFontObject", "SetFont", "SetTextColor", "SetAllPoints", "SetThickness", "SetStartPoint",
     "SetEndPoint", "SetLooping", "SetOffset", "SetDuration", "SetSmoothing", "SetBackdrop",
     "SetBackdropColor", "SetBackdropBorderColor", "ClearAllPoints", "StartMoving", "StopMovingOrSizing",
@@ -122,7 +122,7 @@ end }
 
 SOUNDKIT={RAID_WARNING=1,READY_CHECK=2,ALARM_CLOCK_WARNING_3=3,IG_QUEST_LOG_OPEN=4,MAP_PING=5,LEVEL_UP=6}
 for _, file in ipairs({ "ModuleConfig.lua", "SettingsHelper.lua", "ModuleSettingsHelper.lua", "TrackerFrameHelper.lua",
-    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/FocusAlertInterrupt.lua", "Modules/BattleResLust.lua", "Modules/HolyPaladinCursor.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "HolyPaladinCursorSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
+    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/HealingSpheres.lua", "Modules/FocusAlertInterrupt.lua", "Modules/BattleResLust.lua", "Modules/HolyPaladinCursor.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "HealingSpheresSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "HolyPaladinCursorSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
     assert(loadfile(file))("SlashikCombatUtils", addon)
 end
 local startup = frames[#frames]
@@ -1756,3 +1756,86 @@ do
     addon.modules.holyPaladinCursor.FindProcViewer=oldFinder
 end
 print("PASS: configurable cursor catalogue, all active subsets, secret gates, drag/drop, pool reuse, preview, isolation and cleanup")
+
+-- Native countdown presentation accepts an opaque duration object.
+function methods:SetDrawSwipe() end
+function methods:SetDrawEdge() end
+function methods:SetDrawBling() end
+function methods:GetCountdownFontString()
+    if not self.countdownText then self.countdownText=self:CreateFontString(nil,"OVERLAY","GameFontNormal") end
+    return self.countdownText
+end
+function methods:SetCooldownFromDurationObject(duration,clearIfZero) self.durationObject=duration; assert(clearIfZero) end
+-- Brewmaster curves stay visible; only the count depends on Expel Harm readiness.
+do
+    local spheres=addon.modules.healingSpheres
+    assert(not addon:IsModuleEnabled("healingSpheres"))
+    local oldAction,oldSpell=C_ActionBar,C_Spell
+    class,spec,dead,combat="MONK",268,false,false
+    local count,ready,usable="4",true,true
+    C_ActionBar={FindSpellActionButtons=function(id) assert(not combat,"Never discover action slots in combat"); assert(id==322101); return {7} end,
+        GetActionDisplayCount=function(slot) assert(slot==7); return count end}
+    C_Spell={GetSpellCooldownDuration=function(id,ignore) assert(id==322101 and ignore); return {IsZero=function() return ready end} end,
+        IsSpellUsable=function(id) assert(id==322101); return usable end,
+        GetSpellCastCount=function(id) assert(id==322101); return 2 end}
+    addon:SetModuleEnabled("healingSpheres",true)
+    assert(spheres.frame:IsShown() and spheres.frame.count.text=="4")
+    assert(spheres.countGate.alpha==1 and spheres.usableGate.alpha==1)
+    assert(spheres.frame.timer.text=="" and spheres.frame.rightTimer.text=="")
+    ready=false; spheres:Update()
+    assert(spheres.frame:IsShown() and spheres.countGate.alpha==0,"Cooldown hides only number")
+    assert(spheres.cooldownGate.alpha==1 and spheres.cooldown.durationObject,"Right countdown uses native duration")
+    for _,arc in ipairs(spheres.frame.arcs) do assert(not arc.bounce:IsPlaying()) end
+    ready=true; usable=false; spheres:Update(); assert(spheres.usableGate.alpha==0)
+    count,ready,usable=SECRET,SECRET,SECRET; combat=true; spheres:Update()
+    assert(spheres.frame:IsShown() and spheres.frame.count.text==SECRET)
+    assert(spheres.countGate.booleanAlpha==SECRET and spheres.usableGate.booleanAlpha==SECRET)
+    assert(spheres.cooldownGate.booleanAlpha==SECRET and spheres.cooldown.durationObject)
+    combat=false; count,ready,usable="",true,true; spheres:Update(); assert(spheres.frame.count.text=="0")
+    C_ActionBar.FindSpellActionButtons=function() assert(not combat); return {} end
+    spheres:RefreshActionSlots()
+    spheres:Update(); assert(spheres.frame.count.text==2)
+    C_Spell.GetSpellCastCount=function() error("unavailable") end
+    spheres:Update(); assert(spheres.frame.count.text=="")
+    C_Spell.GetSpellCooldownDuration=function() error("unavailable") end
+    spheres:Update(); assert(spheres.frame:IsShown() and spheres.countGate.alpha==0)
+    spheres:StartPreview(); assert(spheres.preview and spheres.frame.count.text=="3" and spheres.countGate.alpha==1)
+    combat=true; spheres:Update(); assert(not spheres.preview and not spheres.frame.mouse)
+    combat=false; spec=269; spheres:Update(); assert(not spheres.frame:IsShown())
+    spec=268; dead=true; spheres:Update(); assert(not spheres.frame:IsShown())
+    dead=false; spheres:Update(); assert(spheres.frame:IsShown())
+    addon:SelectSettingsModule("healingSpheres"); assert(settingsWindow.pages.healingSpheres:IsShown())
+    spheres:Disable(); assert(not spheres.frame:IsShown() and not next(spheres.events.events) and not spheres.events.scripts.OnUpdate)
+    local character=SlashikCombatUtilsCharDB
+    SlashikCombatUtilsCharDB={settings={}}
+    assert(not addon:IsModuleEnabled("healingSpheres") and addon:GetSettings().healingSpheres.scale==1)
+    SlashikCombatUtilsCharDB=character
+    C_ActionBar,C_Spell=oldAction,oldSpell
+end
+print("PASS: Brewmaster sphere count, number-only readiness gates, secret forwarding, action fallback, preview, spec and cleanup")
+
+-- Module list remains fixed-height with scrollable content and bounded wheel movement.
+assert(settingsWindow.moduleScroll and settingsWindow.moduleList.height>=#addon.moduleOrder*40)
+local scroll=settingsWindow.moduleScroll
+local offset=0
+function scroll:GetVerticalScroll() return offset end
+function scroll:GetVerticalScrollRange() return 300 end
+function scroll:SetVerticalScroll(value) offset=value end
+scroll.scripts.OnMouseWheel(scroll,-1); assert(offset==40)
+scroll.scripts.OnMouseWheel(scroll,-100); assert(offset==300)
+scroll.scripts.OnMouseWheel(scroll,100); assert(offset==0)
+print("PASS: module sidebar scrolling and wheel bounds")
+
+do
+    local spheres=addon.modules.healingSpheres
+    local text=spheres.cooldown:GetCountdownFontString()
+    local previous=text.SetPoint
+    local anchored=false
+    text.SetPoint=function(_,point,relative,relativePoint,x,y)
+        assert(point=="LEFT" and relative==spheres.frame and relativePoint=="CENTER" and x==70 and y==17)
+        anchored=true
+    end
+    spheres:AnchorCooldownText(); assert(anchored)
+    text.SetPoint=previous
+end
+print("PASS: Expel Harm countdown text anchors directly on the tracker right")

@@ -364,3 +364,13 @@ assuming readiness. Item/equipment entries without spell IDs are excluded.
 Selections remain saved across spec changes, with unavailable entries suppressed.
 Size, padding, offsets, counts and previews are configurable. Preview stops on
 combat or when settings close. Catalogue discovery never changes Blizzard's layout.
+
+## Healing Spheres
+
+Brewmaster-only and opt-in per character. Shows Gift of the Ox's Healing Sphere
+count in the center of the curved tracker, only while Expel Harm (322101) is ready
+and usable. The green curves remain visible while it recharges. The right side shows Expel Harm's cooldown while recharging; the left stays empty. There is no bouncing. The count uses Expel Harm's native action display; keep the
+spell on an action bar. If unavailable, the spell cast count is tried; unknown data
+stays blank. Restricted counts and readiness are forwarded to native display APIs.
+Includes scale, center-relative position, draggable preview and combat-only visibility.
+In-game verification is needed for the sphere count in your current client.

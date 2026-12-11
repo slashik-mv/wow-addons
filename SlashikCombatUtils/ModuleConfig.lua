@@ -7,6 +7,7 @@ addon.moduleConfig = {
     consumables    = { scope = "character", enabledByDefault = false },
     beacons        = { scope = "character", enabledByDefault = false },
     autoHealthPot  = { scope = "character", enabledByDefault = false },
+    healingSpheres = { scope = "character", enabledByDefault = false },
     ironfur        = { scope = "character", enabledByDefault = false },
     demonSpikes    = { scope = "character", enabledByDefault = false },
     focusInterrupt = { scope = "character", enabledByDefault = false },

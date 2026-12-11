@@ -100,6 +100,12 @@ function addon:GetSettings()
     iron.x = number(iron.x, 0, -10000, 10000)
     iron.y = number(iron.y, -100, -10000, 10000)
     iron.scale = number(iron.scale, 1, 0.5, 3)
+    if type(settings.healingSpheres) ~= "table" then settings.healingSpheres = {} end
+    local spheres=settings.healingSpheres
+    spheres.x=number(spheres.x,0,-10000,10000)
+    spheres.y=number(spheres.y,-100,-10000,10000)
+    spheres.scale=number(spheres.scale,1,0.5,3)
+    spheres.combatOnly=spheres.combatOnly==true
     local bone = settings.boneShield
     bone.combatOnly = bone.combatOnly == true
     bone.showDeathAndDecay = bone.showDeathAndDecay ~= false
