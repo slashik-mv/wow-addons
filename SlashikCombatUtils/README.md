@@ -377,15 +377,17 @@ In-game verification is needed for the sphere count in your current client.
 
 ## Resource Overcap
 
-Paladin-only in this first iteration; all specializations use a 5 Holy Power
-threshold. Disabled by default, with per-character settings. Choose text, sound,
+Paladins warn at 5 Holy Power; Warriors and Druids at 100 Rage, Demon Hunters
+at 100 Fury, and Death Knights at 100 Runic Power. Druid Rage is checked only
+while Rage is the active resource (Bear Form), and Demon Hunters only while Fury
+is active. Disabled by default, with per-character settings. Choose text, sound,
 or both. Text defaults to red “Overcapping resources”, with editable wording,
 font size, color and center-relative position. Optional smooth bouncing (off by
 default) moves only the text, preserving its saved position. Preview allows dragging the text.
-The sound plays once on reaching 5 and rearms when power falls below 5. Selecting
+The default sound is Alarm. The sound plays once on reaching the class threshold and rearms when power falls below it. Selecting
 a sound previews it immediately; the picker includes the same built-in and loaded
 LibSharedMedia sounds as Focus Alert Interrupt, independently of that module.
-Unknown/restricted power is never compared and suppresses warnings until readable.
+Restricted power uses a native threshold curve to control text visibility without inspecting the value. Automatic sounds require readable power; unavailable power or maximum values suppress warnings.
 Preview stops on combat entry, death, closing settings or disabling the module.
 
 ## Ignore Pain

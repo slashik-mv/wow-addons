@@ -112,7 +112,7 @@ function addon:GetSettings()
     overcap.playSound=overcap.playSound~=false
     overcap.bounce=overcap.bounce==true
     if type(overcap.text)~="string" or overcap.text:match("^%s*$") then overcap.text="Overcapping resources" end
-    if type(overcap.soundName)~="string" then overcap.soundName="Raid Warning" end
+    if type(overcap.soundName)~="string" then overcap.soundName="Alarm" end
     overcap.fontSize=number(overcap.fontSize,28,12,72)
     overcap.x=number(overcap.x,0,-10000,10000)
     overcap.y=number(overcap.y,100,-10000,10000)

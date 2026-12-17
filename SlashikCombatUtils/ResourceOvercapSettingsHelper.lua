@@ -8,7 +8,7 @@ addon:RegisterModuleSettings("resourceOvercap",function(panel)
         local fs=panel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
         fs:SetPoint("TOPLEFT",x,y); fs:SetWidth(width or 500); fs:SetJustifyH("LEFT"); fs:SetText(text); return fs
     end
-    label("At 5 Holy Power: text stays visible, sound plays once.\nSpending Holy Power rearms the sound. First version: all Paladin specs.",8,-94)
+    label("Paladin: 5 Holy Power. Druid / Warrior: 100 Rage.\nDemon Hunter: 100 Fury. Death Knight: 100 Runic Power.",8,-94)
     for i,option in ipairs({{"showText","Show text"},{"playSound","Play sound"},{"bounce","Bounce text"}}) do
         local key=option[1]
         local check=control(CreateFrame("CheckButton",nil,panel,"UICheckButtonTemplate"))
@@ -74,8 +74,19 @@ addon:RegisterModuleSettings("resourceOvercap",function(panel)
         local sounds=module:GetSounds(); content:SetHeight(math.max(1,#sounds*25))
         for i,name in ipairs(sounds) do
             local row=rows[i]
-            if not row then row=control(CreateFrame("Button",nil,content,"UIPanelButtonTemplate")); row:SetPoint("TOPLEFT",0,-(i-1)*25); row:SetSize(420,23); rows[i]=row end
-            row:SetText(settings().soundName==name and ("|cffffd100Selected: "..name.."|r") or name); row:Show()
+            if not row then
+                row=control(CreateFrame("Button",nil,content,"UIPanelButtonTemplate"))
+                row:SetPoint("TOPLEFT",0,-(i-1)*25); row:SetSize(420,23)
+                row.selection=row:CreateTexture(nil,"OVERLAY",nil,-1)
+                row.selection:SetAllPoints(); row.selection:SetColorTexture(0.05,0.65,0.25,0.65)
+                row.selectionMarker=row:CreateTexture(nil,"OVERLAY")
+                row.selectionMarker:SetSize(5,23); row.selectionMarker:SetPoint("LEFT")
+                row.selectionMarker:SetColorTexture(1,0.85,0,1)
+                rows[i]=row
+            end
+            local selected=settings().soundName==name
+            row.selection:SetShown(selected); row.selectionMarker:SetShown(selected)
+            row:SetText(selected and ("|cffffffff>> SELECTED: "..name.." <<|r") or name); row:Show()
             row:SetScript("OnClick",function() if editable() then settings().soundName=name; refreshSounds(); module:PreviewSound(name) end end)
         end
         for i=#sounds+1,#rows do rows[i]:Hide() end
@@ -83,7 +94,7 @@ addon:RegisterModuleSettings("resourceOvercap",function(panel)
     local test=control(CreateFrame("Button",nil,panel,"UIPanelButtonTemplate"))
     test:SetPoint("TOPLEFT",12,-445); test:SetSize(110,25); test:SetText("Test sound")
     test:SetScript("OnClick",function() module:PreviewSound() end)
-    label("Preview ignores the cap so you can move the text.\nRestricted / unavailable resource data suppresses warnings.",135,-447,380)
+    label("Combat sound works for readable resources such as Holy Power.\nWoW restricts Rage, Fury and Runic Power in combat:\ntext / bouncing still work, but automatic sound cannot trigger.\nPreview ignores the cap; Test sound always plays a sample.",135,-447,380)
     local function refresh()
         text:SetText(settings().text)
         for key,box in pairs(boxes) do box:SetText(tostring(settings()[key])) end

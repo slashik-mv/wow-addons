@@ -1953,3 +1953,84 @@ do
     GetTime=oldTime
 end
 print("PASS: Protection Ignore Pain brown curves, count/right timer, secret display, recycled viewers, gating, preview and cleanup")
+
+-- Class-specific caps and active-form gating share the same warning settings.
+do
+    local warning=addon.modules.resourceOvercap
+    local oldPower,oldType,oldSound=UnitPower,UnitPowerType,PlaySound
+    local power,primary,plays,expected=0,1,0,1
+    UnitPower=function(unit,kind) assert(unit=="player" and kind==expected); return power end
+    UnitPowerType=function() return primary end
+    PlaySound=function() plays=plays+1 end
+    local s=addon:GetSettings().resourceOvercap
+    s.showText,s.playSound,s.bounce=true,true,false; s.soundName="Raid Warning"
+    combat,dead=false,false
+    for _,entry in ipairs({{"WARRIOR",1},{"DRUID",1},{"DEMONHUNTER",17},{"DEATHKNIGHT",6}}) do
+        class,expected,primary,power=entry[1],entry[2],entry[2],99
+        warning:Enable(); warning:Update()
+        local before=plays
+        assert(not warning.frame:IsShown())
+        power=100; warning:Update(); assert(warning.frame:IsShown() and plays==before+1)
+        warning:Update(); assert(plays==before+1)
+        power=99; warning:Update(); power=100; warning:Update(); assert(plays==before+2)
+        power=SECRET; warning:Update(); assert(not warning.frame:IsShown() and plays==before+2)
+        power=100; warning:Update(); assert(plays==before+2)
+        warning:Disable()
+    end
+    class,expected,primary,power="DRUID",1,3,100
+    warning:Enable(); local before=plays
+    assert(not warning.frame:IsShown() and not warning.wasCapped)
+    primary=1; warning:Update(); assert(warning.frame:IsShown() and plays==before+1)
+    primary=0; warning:Update(); assert(not warning.frame:IsShown())
+    primary=SECRET; warning:Update(); assert(not warning.frame:IsShown())
+    class,primary="DEMONHUNTER",19; warning:Update(); assert(not warning.frame:IsShown())
+    class="MAGE"; warning:Update(); assert(not warning.frame:IsShown())
+    class,expected,power="PALADIN",9,4; warning:Update(); assert(not warning.frame:IsShown())
+    power=5; warning:Update(); assert(warning.frame:IsShown())
+    warning:Disable()
+    UnitPower,UnitPowerType,PlaySound=oldPower,oldType,oldSound
+end
+print("PASS: Rage/Fury/Runic Power 100 thresholds, form gating, unknown resources, rearming and Holy Power preservation")
+
+-- Restricted power is evaluated by the native percentage API, never addon Lua.
+do
+    local warning=addon.modules.resourceOvercap
+    local oldPower,oldMax,oldPercent,oldCurve,oldTypes=UnitPower,UnitPowerMax,UnitPowerPercent,C_CurveUtil,Enum.LuaCurveType
+    local maximum,nativePower,opaque=120,99,false
+    Enum.LuaCurveType={Step=99}
+    C_CurveUtil={CreateCurve=function()
+        local curve={points={}}
+        function curve:SetType(kind) assert(kind==99) end
+        function curve:AddPoint(x,y) self.points[#self.points+1]={x,y} end
+        function curve:Evaluate() error("Addon must not evaluate restricted power") end
+        return curve
+    end}
+    UnitPower=function() return SECRET end
+    UnitPowerMax=function() return maximum end
+    UnitPowerPercent=function(unit,kind,raw,curve)
+        assert(unit=="player" and kind==1 and raw==false)
+        if opaque then return SECRET end
+        local alpha=0
+        for _,point in ipairs(curve.points) do
+            if nativePower/maximum>=point[1] then alpha=point[2] end
+        end
+        return alpha
+    end
+    class,combat,dead="WARRIOR",true,false
+    local s=addon:GetSettings().resourceOvercap
+    s.showText,s.bounce=true,true
+    warning:Enable()
+    assert(warning.frame:IsShown() and warning.frame.alpha==0)
+    nativePower=100; warning:Update(); assert(warning.frame.alpha==1)
+    nativePower=120; warning:Update(); assert(warning.frame.alpha==1)
+    nativePower=99; warning:Update(); assert(warning.frame.alpha==0)
+    opaque=true; warning:Update(); assert(rawequal(warning.frame.alpha,SECRET))
+    s.showText=false; warning:Update(); assert(not warning.frame:IsShown())
+    s.showText=true; maximum=SECRET; warning:Update(); assert(not warning.frame:IsShown())
+    maximum=100; opaque=false; nativePower=100; warning:Update(); assert(warning.frame.alpha==1)
+    UnitPower=function() return 99 end; warning:Update(); assert(not warning.frame:IsShown() and warning.frame.alpha==1)
+    combat=false; warning:StartPreview(); assert(warning.frame:IsShown() and warning.frame.alpha==1)
+    warning:Disable()
+    UnitPower,UnitPowerMax,UnitPowerPercent,C_CurveUtil,Enum.LuaCurveType=oldPower,oldMax,oldPercent,oldCurve,oldTypes
+end
+print("PASS: native combat resource visibility, absolute 100 threshold with 120 maximum, opaque alpha, fallback and preview")
