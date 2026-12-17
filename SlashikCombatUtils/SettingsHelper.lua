@@ -106,6 +106,25 @@ function addon:GetSettings()
     spheres.y=number(spheres.y,-100,-10000,10000)
     spheres.scale=number(spheres.scale,1,0.5,3)
     spheres.combatOnly=spheres.combatOnly==true
+    if type(settings.resourceOvercap) ~= "table" then settings.resourceOvercap = {} end
+    local overcap=settings.resourceOvercap
+    overcap.showText=overcap.showText~=false
+    overcap.playSound=overcap.playSound~=false
+    overcap.bounce=overcap.bounce==true
+    if type(overcap.text)~="string" or overcap.text:match("^%s*$") then overcap.text="Overcapping resources" end
+    if type(overcap.soundName)~="string" then overcap.soundName="Raid Warning" end
+    overcap.fontSize=number(overcap.fontSize,28,12,72)
+    overcap.x=number(overcap.x,0,-10000,10000)
+    overcap.y=number(overcap.y,100,-10000,10000)
+    overcap.r=number(overcap.r,1,0,1)
+    overcap.g=number(overcap.g,0,0,1)
+    overcap.b=number(overcap.b,0,0,1)
+    if type(settings.ignorePain) ~= "table" then settings.ignorePain = {} end
+    local pain=settings.ignorePain
+    pain.x=number(pain.x,0,-10000,10000)
+    pain.y=number(pain.y,-100,-10000,10000)
+    pain.scale=number(pain.scale,1,0.5,3)
+    pain.combatOnly=pain.combatOnly==true
     local bone = settings.boneShield
     bone.combatOnly = bone.combatOnly == true
     bone.showDeathAndDecay = bone.showDeathAndDecay ~= false

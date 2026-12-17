@@ -374,3 +374,25 @@ spell on an action bar. If unavailable, the spell cast count is tried; unknown d
 stays blank. Restricted counts and readiness are forwarded to native display APIs.
 Includes scale, center-relative position, draggable preview and combat-only visibility.
 In-game verification is needed for the sphere count in your current client.
+
+## Resource Overcap
+
+Paladin-only in this first iteration; all specializations use a 5 Holy Power
+threshold. Disabled by default, with per-character settings. Choose text, sound,
+or both. Text defaults to red “Overcapping resources”, with editable wording,
+font size, color and center-relative position. Optional smooth bouncing (off by
+default) moves only the text, preserving its saved position. Preview allows dragging the text.
+The sound plays once on reaching 5 and rearms when power falls below 5. Selecting
+a sound previews it immediately; the picker includes the same built-in and loaded
+LibSharedMedia sounds as Focus Alert Interrupt, independently of that module.
+Unknown/restricted power is never compared and suppresses warnings until readable.
+Preview stops on combat entry, death, closing settings or disabling the module.
+
+## Ignore Pain
+
+Protection Warrior only, disabled by default with per-character settings. Brown
+curves, Ignore Pain's native displayed count in the middle, buff duration on the
+right, left empty. This count can represent shield strength rather than casts;
+the module never estimates cast stacks or absorb amounts. Add Ignore Pain to
+Blizzard's buff viewer for restricted combat count/timer data. Unknown values show
+? or a blank timer. Includes scale, position, combat-only visibility and movable preview.

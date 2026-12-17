@@ -1,5 +1,6 @@
 local _, addon = ...
 local colors = {
+    brown = { 0.65, 0.4, 0.2 },
     healthy = { 0.15, 1, 0.08 }, low = { 0.72, 0.5, 0.02 },
     missing = { 1, 0.08, 0.06 }, unknown = { 0.6, 0.65, 0.7 },
 }

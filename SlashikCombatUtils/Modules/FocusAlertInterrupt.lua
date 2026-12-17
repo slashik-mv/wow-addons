@@ -85,6 +85,12 @@ local function PlayAlertSound(name)
     PlaySoundFile(BUILTIN_SOUNDS[1].file, "Master")
 end
 
+-- Shared playback for other alert modules; does not depend on this module being enabled.
+function addon:PlayAlertSound(name)
+    LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+    PlayAlertSound(name)
+end
+
 -- ---------------------------------------------------------------
 --  DB
 -- ---------------------------------------------------------------

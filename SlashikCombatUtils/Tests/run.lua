@@ -122,7 +122,7 @@ end }
 
 SOUNDKIT={RAID_WARNING=1,READY_CHECK=2,ALARM_CLOCK_WARNING_3=3,IG_QUEST_LOG_OPEN=4,MAP_PING=5,LEVEL_UP=6}
 for _, file in ipairs({ "ModuleConfig.lua", "SettingsHelper.lua", "ModuleSettingsHelper.lua", "TrackerFrameHelper.lua",
-    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/HealingSpheres.lua", "Modules/FocusAlertInterrupt.lua", "Modules/BattleResLust.lua", "Modules/HolyPaladinCursor.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "HealingSpheresSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "HolyPaladinCursorSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
+    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/IgnorePain.lua", "Modules/HealingSpheres.lua", "Modules/FocusAlertInterrupt.lua", "Modules/ResourceOvercap.lua", "Modules/BattleResLust.lua", "Modules/HolyPaladinCursor.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "IgnorePainSettingsHelper.lua", "HealingSpheresSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "ResourceOvercapSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "HolyPaladinCursorSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
     assert(loadfile(file))("SlashikCombatUtils", addon)
 end
 local startup = frames[#frames]
@@ -1839,3 +1839,117 @@ do
     text.SetPoint=previous
 end
 print("PASS: Expel Harm countdown text anchors directly on the tracker right")
+
+-- Holy Power warning edges, output choices, customization and saved isolation.
+do
+    local warning=addon.modules.resourceOvercap
+    assert(not addon:IsModuleEnabled("resourceOvercap"))
+    local oldPower,oldSound,oldPicker=UnitPower,PlaySound,ColorPickerFrame
+    local power,plays=4,0
+    class,spec,dead,combat="PALADIN",65,false,false
+    UnitPower=function(unit,powerType) assert(unit=="player" and powerType==9); return power end
+    PlaySound=function() plays=plays+1 end
+    addon:SetModuleEnabled("resourceOvercap",true)
+    local s=addon:GetSettings().resourceOvercap
+    assert(s.text=="Overcapping resources" and s.r==1 and s.g==0 and s.b==0)
+    assert(not warning.frame:IsShown() and plays==0)
+    power=5; warning:Update(); assert(warning.frame:IsShown() and plays==1)
+    warning:Update(); warning:Update(); assert(plays==1,"No repeated sound while capped")
+    power=4; warning:Update(); assert(not warning.frame:IsShown())
+    power=5; warning:Update(); assert(plays==2,"Spending power rearms sound")
+    s.showText=false; power=4; warning:Update(); power=5; warning:Update()
+    assert(not warning.frame:IsShown() and plays==3,"Sound-only mode")
+    s.playSound=false; s.showText=true; power=4; warning:Update(); power=5; warning:Update()
+    assert(warning.frame:IsShown() and plays==3,"Text-only mode")
+    s.showText=false; power=4; warning:Update(); power=5; warning:Update()
+    assert(not warning.frame:IsShown() and plays==3,"Both outputs off")
+    s.showText=true; s.playSound=true
+    power=SECRET; warning:Update(); assert(not warning.frame:IsShown() and plays==3)
+    power=5; warning:Update(); assert(plays==3,"Unknown data does not rearm the alert")
+    UnitPower=function() error("restricted") end
+    warning:Update(); assert(not warning.frame:IsShown() and plays==3)
+    UnitPower=function() return power end
+    class="MONK"; warning:Update(); assert(not warning.frame:IsShown())
+    class="PALADIN"; dead=true; warning:Update(); assert(not warning.frame:IsShown())
+    dead=false; power=0; warning:Update()
+    s.text="Spend Holy Power!"; s.fontSize=42; s.x=150; s.y=-50
+    warning:StartPreview(); assert(warning.frame:IsShown() and warning.frame.text.text=="Spend Holy Power!")
+    warning.frame.scripts.OnDragStart(warning.frame); assert(warning.frame.dragging)
+    combat=true; warning:Update(); assert(not warning.preview and not warning.frame.mouse and not warning.frame.dragging)
+    combat=false
+    addon:SelectSettingsModule("resourceOvercap"); assert(settingsWindow.pages.resourceOvercap:IsShown())
+    local colorButton
+    for _,frame in ipairs(frames) do if frame.module=="resourceOvercap" and frame.text=="Text color" then colorButton=frame end end
+    assert(colorButton)
+    local pickerInfo
+    ColorPickerFrame={SetupColorPickerAndShow=function(_,info) pickerInfo=info end,GetColorRGB=function() return .2,.4,.6 end}
+    colorButton.scripts.OnClick()
+    pickerInfo.swatchFunc(); assert(s.r==.2 and s.g==.4 and s.b==.6)
+    pickerInfo.cancelFunc(); assert(s.r==1 and s.g==0 and s.b==0)
+    local before=plays; warning:PreviewSound("Raid Warning"); assert(plays==before+1,"Preview independent of focus module")
+    warning:StartPreview(); addon:SelectSettingsModule("boneShield"); assert(not warning.preview)
+    s.bounce=true; warning:StartPreview()
+    assert(warning.bouncing and warning.frame.scripts.OnUpdate)
+    local savedX,savedY=s.x,s.y
+    local oldPoint=warning.frame.text.SetPoint
+    local lastOffset
+    warning.frame.text.SetPoint=function(_,_,_,_,x,y) assert(x==0); lastOffset=y end
+    warning.frame.scripts.OnUpdate(warning.frame,.2); assert(math.abs(lastOffset-8)<.001)
+    warning.frame.scripts.OnUpdate(warning.frame,.2); assert(math.abs(lastOffset-16)<.001)
+    assert(s.x==savedX and s.y==savedY and plays==before+1,"Bounce does not move saved position or repeat sound")
+    s.bounce=false; warning:Update(); assert(not warning.bouncing and not warning.frame.scripts.OnUpdate and lastOffset==0)
+    warning.frame.text.SetPoint=oldPoint
+    warning:Disable(); assert(not warning.frame:IsShown() and not next(warning.events.events))
+    warning:PreviewSound("Raid Warning"); assert(plays==before+1)
+    local character=SlashikCombatUtilsCharDB
+    SlashikCombatUtilsCharDB={settings={resourceOvercap={fontSize=0,r=2,g=-1,text=" "}}}
+    local fresh=addon:GetSettings().resourceOvercap
+    assert(fresh.fontSize==28 and fresh.r==1 and fresh.g==0 and fresh.text=="Overcapping resources")
+    assert(not addon:IsModuleEnabled("resourceOvercap"))
+    SlashikCombatUtilsCharDB=character
+    assert(addon:GetSettings().resourceOvercap.text=="Spend Holy Power!")
+    UnitPower,PlaySound,ColorPickerFrame=oldPower,oldSound,oldPicker
+end
+print("PASS: resource overcap threshold, single sound per fill, output choices, secrets, preview, color and character settings")
+
+-- Protection Ignore Pain: fixed brown curves, native count, right-only buff timer.
+do
+    local pain=addon.modules.ignorePain
+    assert(not addon:IsModuleEnabled("ignorePain"))
+    local oldAuras,oldSecrets,oldViewer,oldIcon=C_UnitAuras,C_Secrets,C_CooldownViewer,BuffIconCooldownViewer
+    local oldTime=GetTime
+    GetTime=function() return 500 end
+    local data={applications=60,expirationTime=507,auraInstanceID=71}
+    local restricted=false
+    C_Secrets={ShouldSpellAuraBeSecret=function(id) assert(id==190456); return restricted end}
+    C_UnitAuras={GetPlayerAuraBySpellID=function(id) assert(id==190456); return data end}
+    class,spec,dead,combat="WARRIOR",73,false,false
+    addon:SetModuleEnabled("ignorePain",true)
+    assert(pain.frame:IsShown() and pain.frame.count.text==60 and pain.frame.timer.text=="" and pain.frame.rightTimer.text==7)
+    local color=pain.frame.arcs[1].lines[1].color
+    assert(color[1]==.65 and color[2]==.4 and color[3]==.2)
+    data=nil; pain:Update(); assert(pain.frame.count.text==0 and pain.frame.rightTimer.text=="")
+    data={applications=SECRET,expirationTime=SECRET}; pain:Update(); assert(pain.frame.count.text==SECRET)
+    local item={cooldownID=81,auraDataUnit="player",GetApplicationsFontString=function() return {GetText=function() return SECRET end} end,
+        GetDurationFontString=function() return {GetText=function() return SECRET end} end}
+    BuffIconCooldownViewer={itemFramePool={EnumerateActive=function() local used=false; return function() if not used then used=true; return item end end end}}
+    local matched=true
+    C_CooldownViewer={GetCooldownViewerCooldownInfo=function(id) assert(id==81); return {spellID=matched and 190456 or 999} end}
+    restricted=true; combat=true; pain:Update()
+    assert(pain.frame.count.text==SECRET and pain.frame.rightTimer.text==SECRET and pain.frame.timer.text=="")
+    matched=false; pain:Update(); assert(pain.frame.count.text=="?" and pain.frame.rightTimer.text=="")
+    combat=false; pain:StartPreview(); assert(pain.frame.count.text=="50" and pain.frame.rightTimer.text=="7" and pain.frame.timer.text=="")
+    combat=true; pain.events.scripts.OnEvent(pain.events,"PLAYER_REGEN_DISABLED"); assert(not pain.preview)
+    combat=false; spec=71; pain:Update(); assert(not pain.frame:IsShown())
+    spec=73; dead=true; pain:Update(); assert(not pain.frame:IsShown())
+    dead=false; pain:Update(); assert(pain.frame:IsShown())
+    addon:SelectSettingsModule("ignorePain"); assert(settingsWindow.pages.ignorePain:IsShown())
+    pain:Disable(); assert(not pain.frame:IsShown() and not next(pain.events.events) and not pain.events.scripts.OnUpdate)
+    local character=SlashikCombatUtilsCharDB
+    SlashikCombatUtilsCharDB={settings={}}
+    assert(not addon:IsModuleEnabled("ignorePain") and addon:GetSettings().ignorePain.scale==1)
+    SlashikCombatUtilsCharDB=character
+    C_UnitAuras,C_Secrets,C_CooldownViewer,BuffIconCooldownViewer=oldAuras,oldSecrets,oldViewer,oldIcon
+    GetTime=oldTime
+end
+print("PASS: Protection Ignore Pain brown curves, count/right timer, secret display, recycled viewers, gating, preview and cleanup")
