@@ -390,11 +390,17 @@ LibSharedMedia sounds as Focus Alert Interrupt, independently of that module.
 Restricted power uses a native threshold curve to control text visibility without inspecting the value. Automatic sounds require readable power; unavailable power or maximum values suppress warnings.
 Preview stops on combat entry, death, closing settings or disabling the module.
 
-## Ignore Pain
+## Protection Warrior
 
 Protection Warrior only, disabled by default with per-character settings. Brown
 curves, Ignore Pain's native displayed count in the middle, buff duration on the
-right, left empty. This count can represent shield strength rather than casts;
+right, and Shield Block buff duration on the left. This count can represent shield strength rather than casts;
 the module never estimates cast stacks or absorb amounts. Add Ignore Pain to
 Blizzard's buff viewer for restricted combat count/timer data. Unknown values show
 ? or a blank timer. Includes scale, position, combat-only visibility and movable preview.
+
+Protection Warrior also displays Shield Block buff seconds on the left. Add Shield Block to Blizzard's buff viewer for restricted combat timers. Existing Ignore Pain settings are preserved.
+
+Protection Warrior shows a small Impending Victory icon below the center count when learned, ready and usable (ignoring the global cooldown). Its per-character checkbox defaults on; preview also shows the icon. Native alpha gates handle restricted combat cooldown/usability values.
+
+Impending Victory plays Alarm once when readable readiness/usability becomes available, rearming when unavailable. Preview is silent. Restricted combat states remain visual only.

@@ -1938,7 +1938,7 @@ do
     restricted=true; combat=true; pain:Update()
     assert(pain.frame.count.text==SECRET and pain.frame.rightTimer.text==SECRET and pain.frame.timer.text=="")
     matched=false; pain:Update(); assert(pain.frame.count.text=="?" and pain.frame.rightTimer.text=="")
-    combat=false; pain:StartPreview(); assert(pain.frame.count.text=="50" and pain.frame.rightTimer.text=="7" and pain.frame.timer.text=="")
+    combat=false; pain:StartPreview(); assert(pain.frame.count.text=="50" and pain.frame.rightTimer.text=="7" and pain.frame.timer.text=="6")
     combat=true; pain.events.scripts.OnEvent(pain.events,"PLAYER_REGEN_DISABLED"); assert(not pain.preview)
     combat=false; spec=71; pain:Update(); assert(not pain.frame:IsShown())
     spec=73; dead=true; pain:Update(); assert(not pain.frame:IsShown())
@@ -2034,3 +2034,74 @@ do
     UnitPower,UnitPowerMax,UnitPowerPercent,C_CurveUtil,Enum.LuaCurveType=oldPower,oldMax,oldPercent,oldCurve,oldTypes
 end
 print("PASS: native combat resource visibility, absolute 100 threshold with 120 maximum, opaque alpha, fallback and preview")
+
+-- Protection Warrior companion buff timer stays separate from Ignore Pain.
+do
+    local m=addon.modules.ignorePain
+    assert(m.title=="Protection Warrior")
+    local oldAuras,oldSecrets,oldViewer,oldIcon,oldTime=C_UnitAuras,C_Secrets,C_CooldownViewer,BuffIconCooldownViewer,GetTime
+    GetTime=function() return 500 end
+    C_Secrets=nil
+    local aura={expirationTime=506}
+    C_UnitAuras={GetPlayerAuraBySpellID=function(id) assert(id==132404); return aura end}
+    assert(m:ReadShieldBlockTimer()==6)
+    aura=nil; assert(m:ReadShieldBlockTimer()=="")
+    aura={expirationTime=499}; assert(m:ReadShieldBlockTimer()==0)
+    C_Secrets={ShouldSpellAuraBeSecret=function() return true end}
+    local matched=true
+    C_CooldownViewer={GetCooldownViewerCooldownInfo=function() return {spellID=matched and 132404 or 190456} end}
+    local item={cooldownID=81,auraDataUnit="player",GetDurationFontString=function() return {GetText=function() return SECRET end} end}
+    BuffIconCooldownViewer={itemFramePool={EnumerateActive=function() local used=false; return function() if not used then used=true; return item end end end}}
+    assert(rawequal(m:ReadShieldBlockTimer(),SECRET))
+    matched=false; assert(m:ReadShieldBlockTimer()=="")
+    C_UnitAuras,C_Secrets,C_CooldownViewer,BuffIconCooldownViewer,GetTime=oldAuras,oldSecrets,oldViewer,oldIcon,oldTime
+end
+print("PASS: Protection Warrior rename and Shield Block left timer, missing/expired and restricted viewer handling")
+
+do
+    local m=addon.modules.ignorePain
+    local oldKnown,oldSpell=IsPlayerSpell,C_Spell
+    local ready,usable,known=true,true,true
+    IsPlayerSpell=function(id) assert(id==202168); return known end
+    C_Spell={GetSpellCooldownDuration=function(id,ignoreGCD)
+        assert(id==202168 and ignoreGCD); return {IsZero=function() return ready end}
+    end,IsSpellUsable=function(id) assert(id==202168); return usable end}
+    local s=addon:GetSettings().ignorePain; s.showVictory=true
+    m.preview=nil; m:UpdateVictory()
+    assert(m.victory:IsShown() and m.victory.alpha==1 and m.victoryUsable.alpha==1)
+    ready=false; m:UpdateVictory(); assert(m.victory.alpha==0)
+    ready,usable=true,false; m:UpdateVictory(); assert(m.victoryUsable.alpha==0)
+    ready,usable=SECRET,SECRET; m:UpdateVictory()
+    assert(rawequal(m.victory.alpha,SECRET) and rawequal(m.victoryUsable.alpha,SECRET))
+    known=false; m:UpdateVictory(); assert(not m.victory:IsShown())
+    m.preview="healthy"; m:UpdateVictory(); assert(m.victory:IsShown() and m.victory.alpha==1)
+    s.showVictory=false; m:UpdateVictory(); assert(not m.victory:IsShown())
+    s.showVictory=true; m.preview=nil
+    C_Spell.GetSpellCooldownDuration=function() error("unavailable") end
+    known=true; m:UpdateVictory(); assert(not m.victory:IsShown())
+    IsPlayerSpell,C_Spell=oldKnown,oldSpell
+end
+print("PASS: Impending Victory ready/usability, opaque combat alpha, unlearned, preview, toggle and API failure")
+
+do
+    local m=addon.modules.ignorePain
+    local oldKnown,oldSpell,oldPlay=IsPlayerSpell,C_Spell,addon.PlayAlertSound
+    local ready,usable,plays=true,true,0
+    class,spec,dead,combat="WARRIOR",73,false,true
+    local s=addon:GetSettings().ignorePain; s.showVictory=true
+    IsPlayerSpell=function() return true end
+    C_Spell={GetSpellCooldownDuration=function() return {IsZero=function() return ready end} end,
+        IsSpellUsable=function() return usable end}
+    addon.PlayAlertSound=function(_,name) assert(name=="Alarm"); plays=plays+1 end
+    m.enabled=true; m.preview=nil; m.victoryWasAvailable=false
+    m:UpdateVictory(); m:UpdateVictory(); assert(plays==1)
+    ready=false; m:UpdateVictory(); ready=true; m:UpdateVictory(); assert(plays==2)
+    ready,usable=SECRET,SECRET; m:UpdateVictory(); assert(plays==2)
+    ready,usable=true,true; m:UpdateVictory(); assert(plays==2)
+    usable=false; m:UpdateVictory(); usable=true; m:UpdateVictory(); assert(plays==3)
+    m.preview="healthy"; m.victoryWasAvailable=false; m:UpdateVictory(); assert(plays==3)
+    m.preview=nil; dead=true; m:UpdateVictory(); assert(plays==3)
+    dead=false; m:Disable()
+    IsPlayerSpell,C_Spell,addon.PlayAlertSound=oldKnown,oldSpell,oldPlay
+end
+print("PASS: Impending Victory Alarm once per readable availability, rearm, secret guard and silent preview/death")

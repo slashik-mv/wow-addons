@@ -2,6 +2,14 @@ local window
 local controls = {}
 
 function refreshRaidBreakAddonSettings()
+    local party = SlashikRaidBreakTimeKeystoneFrame
+    if party and party.autoAcceptRoles then
+        local enabled = isRaidBreakModuleEnabled("keystones")
+        party.autoAcceptRoles:SetChecked(getSettings().autoAcceptMythicPlusRoleCheck == true)
+        party.autoAcceptRoles:SetEnabled(enabled)
+        party.autoAcceptRoles:SetAlpha(enabled and 1 or 0.45)
+        party.autoAcceptRoles.label:SetAlpha(enabled and 1 or 0.45)
+    end
     if not window then return end
     for module, check in pairs(window.checks) do check:SetChecked(isRaidBreakModuleEnabled(module)) end
     for _, control in ipairs(controls) do
@@ -91,6 +99,9 @@ function showRaidBreakAddonSettings()
                 local party = SlashikRaidBreakTimeKeystoneFrame
                 if party and party.autoOpen then party.autoOpen:SetChecked(on) end
             end)
+        option("keystones", "Accept Mythic+ role checks using current specialization", -185,
+            function() return getSettings().autoAcceptMythicPlusRoleCheck == true end,
+            function(on) getSettings().autoAcceptMythicPlusRoleCheck = on end)
         option("breakTimer", "Automatically rotate pictures", -280,
             function() return getSettings().randomImages end,
             function(on) SlashikRaidBreakTimeFrame:setRandomImagesEnabled(on) end)

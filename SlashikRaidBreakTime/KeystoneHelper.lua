@@ -323,6 +323,22 @@ function createKeystoneHelper(openGuildKeys)
                 refreshRaidBreakAddonSettings()
             end)
 
+            window.autoAcceptRoles = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+            window.autoAcceptRoles:SetSize(24, 24)
+            window.autoAcceptRoles:SetPoint("BOTTOMLEFT", 154, 21)
+            local autoAcceptLabel = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            autoAcceptLabel:SetPoint("LEFT", window.autoAcceptRoles, "RIGHT", 2, 0)
+            autoAcceptLabel:SetWidth(210)
+            autoAcceptLabel:SetJustifyH("LEFT")
+            autoAcceptLabel:SetText("Auto-accept Mythic+ roles")
+            window.autoAcceptRoles.label = autoAcceptLabel
+            window.autoAcceptRoles:SetScript("OnClick", function(self)
+                if isRaidBreakModuleEnabled("keystones") then
+                    getSettings().autoAcceptMythicPlusRoleCheck = self:GetChecked() == true
+                end
+                refreshRaidBreakAddonSettings()
+            end)
+
             -- Keep the decorative keystone in its own column above Refresh.
             window.keystoneArt = window:CreateTexture(nil, "ARTWORK")
             window.keystoneArt:SetSize(96, 96)
@@ -338,7 +354,7 @@ function createKeystoneHelper(openGuildKeys)
             window.keystoneCaption:SetText("Never stop pushing!")
             window.refresh = refresh
             window.normalOnly = { guildKeys, reminder, roll, window.hint, window.autoOpen,
-                autoOpenLabel, window.keystoneArt, window.keystoneCaption }
+                autoOpenLabel, window.autoAcceptRoles, autoAcceptLabel, window.keystoneArt, window.keystoneCaption }
             window.modeButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
             window.modeButton:SetSize(90, 26)
             window.modeButton:SetPoint("BOTTOMLEFT", 18, 20)
@@ -358,6 +374,7 @@ function createKeystoneHelper(openGuildKeys)
         end
         window.layout:apply(#partyMembers())
         window.autoOpen:SetChecked(SlashikRaidBreakTimeDB and SlashikRaidBreakTimeDB.autoOpenKeystones == true)
+        refreshRaidBreakAddonSettings()
         window:Show()
         self:refresh()
         render()

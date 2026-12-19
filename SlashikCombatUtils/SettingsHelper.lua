@@ -125,6 +125,7 @@ function addon:GetSettings()
     pain.y=number(pain.y,-100,-10000,10000)
     pain.scale=number(pain.scale,1,0.5,3)
     pain.combatOnly=pain.combatOnly==true
+    pain.showVictory=pain.showVictory~=false
     local bone = settings.boneShield
     bone.combatOnly = bone.combatOnly == true
     bone.showDeathAndDecay = bone.showDeathAndDecay ~= false

@@ -1,5 +1,5 @@
 local _, addon = ...
-local module = { title = "Ignore Pain", description = "Protection Warrior: Ignore Pain count and remaining duration." }
+local module = { title = "Protection Warrior", description = "Shield Block duration, Ignore Pain count and duration." }
 addon:RegisterModule("ignorePain", module)
 local SPELL_ID, PROTECTION_SPEC = 190456, 73
 local function secret(value) return issecretvalue and issecretvalue(value) end
@@ -79,10 +79,96 @@ function module:ReadAura()
     return state, count, remaining
 end
 
+function module:ReadShieldBlockTimer()
+    self.shieldBlockSource = "unavailable"
+    local restricted = false
+    if C_Secrets and C_Secrets.ShouldSpellAuraBeSecret then
+        local ok,value=pcall(C_Secrets.ShouldSpellAuraBeSecret,132404)
+        restricted=not ok or secret(value) or value==true
+    end
+    if not restricted and C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, 132404)
+        if ok and not secret(aura) then
+            if not aura then
+                self.shieldBlockSource = "buff absent"
+                return ""
+            end
+            local expires = aura.expirationTime
+            if not secret(expires) and type(expires) == "number" then
+                self.shieldBlockSource = "direct buff expiration"
+                if expires > 0 then return math.max(0, math.ceil(expires - GetTime())) end
+                return ""
+            end
+        end
+    end
+    -- Only inspect buff viewers, never Essential/Utility spell cooldowns.
+    if C_CooldownViewer and C_CooldownViewer.GetCooldownViewerCooldownInfo then
+        for _, name in ipairs({ "BuffIconCooldownViewer", "BuffBarCooldownViewer" }) do
+            local viewer = _G[name]
+            local pool = viewer and viewer.itemFramePool
+            if pool and pool.EnumerateActive then
+                for item in pool:EnumerateActive() do
+                    local id = item.cooldownID
+                    if not secret(id) and type(id) == "number" then
+                        local ok, info = pcall(C_CooldownViewer.GetCooldownViewerCooldownInfo, id)
+                        local unit = item.auraDataUnit
+                        if ok and (self:IsAuraEntry(info, 132404) or self:IsAuraEntry(info, 2565)) then
+                            local playerAura = not secret(unit) and unit == "player"
+                            local selfAura = secret(unit) and not secret(info.selfAura) and info.selfAura == true
+                            if playerAura or selfAura then
+                                return self:ReadViewerTimer(item, "shieldBlockSource")
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return ""
+end
+
 function module:IsProtection()
     local _, class = UnitClass("player")
     local spec = GetSpecialization()
     return class == "WARRIOR" and spec and GetSpecializationInfo(spec) == PROTECTION_SPEC
+end
+
+local VICTORY=202168
+local function gate(frame,value)
+    if secret(value) then
+        if frame.SetAlphaFromBoolean then frame:SetAlphaFromBoolean(value,1,0) end
+    elseif type(value)=="boolean" then frame:SetAlpha(value and 1 or 0) end
+end
+function module:UpdateVictory()
+    self.victory:Hide()
+    if not addon:GetSettings().ignorePain.showVictory then self.victoryWasAvailable=false; return end
+    self.victory:SetAlpha(0); self.victoryUsable:SetAlpha(0)
+    if self.preview then
+        self.victory:SetAlpha(1); self.victoryUsable:SetAlpha(1); self.victory:Show(); return
+    end
+    local ok=pcall(function()
+        local known=IsPlayerSpell and IsPlayerSpell(VICTORY)
+        if secret(known) then return end
+        if not known then self.victoryWasAvailable=false; return end
+        if not C_Spell or not C_Spell.GetSpellCooldownDuration or not C_Spell.IsSpellUsable then return end
+        local duration=C_Spell.GetSpellCooldownDuration(VICTORY,true)
+        if not duration then return end
+        local ready,usable=duration:IsZero(),C_Spell.IsSpellUsable(VICTORY)
+        gate(self.victory,ready)
+        gate(self.victoryUsable,usable)
+        -- Native alpha can display secrets; sound must only use readable booleans.
+        if not secret(ready) and not secret(usable) and type(ready)=="boolean" and type(usable)=="boolean" then
+            local available=ready and usable
+            local s=addon:GetSettings().ignorePain
+            if self.enabled and self:IsProtection() and not UnitIsDeadOrGhost("player")
+                and (not s.combatOnly or InCombatLockdown()) then
+                if available and not self.victoryWasAvailable then addon:PlayAlertSound("Alarm") end
+                self.victoryWasAvailable=available
+            end
+        end
+        self.victory:Show()
+    end)
+    if not ok then self.victory:Hide() end
 end
 
 function module:Update()
@@ -99,10 +185,11 @@ function module:Update()
         self.frame:Hide()
         return
     end
+    self:UpdateVictory()
     local settings = addon:GetSettings().ignorePain
     if self.preview then
         local state = self.preview
-        self.frame:Render("brown", "50", "", false, "7")
+        self.frame:Render("brown", "50", "6", false, "7")
         self.frame.count:SetTextColor(1,1,1)
         return
     end
@@ -111,13 +198,19 @@ function module:Update()
         return
     end
     local _, count, remaining = self:ReadAura()
-    self.frame:Render("brown", count, "", false, remaining)
+    self.frame:Render("brown", count, self:ReadShieldBlockTimer(), false, remaining)
     self.frame.count:SetTextColor(1,1,1)
 end
 
 function module:Initialize()
     if self.events then return end
     self.frame = addon:CreateTrackerFrame("SlashikCombatUtilsIgnorePainFrame", function() return addon:GetSettings().ignorePain end)
+    self.victory=CreateFrame("Frame",nil,self.frame)
+    self.victory:SetSize(48,48); self.victory:SetPoint("TOP",self.frame.count,"BOTTOM",0,-5)
+    self.victoryUsable=CreateFrame("Frame",nil,self.victory); self.victoryUsable:SetAllPoints()
+    self.victoryIcon=self.victoryUsable:CreateTexture(nil,"ARTWORK"); self.victoryIcon:SetAllPoints()
+    self.victoryIcon:SetTexture("Interface\\Icons\\spell_impending_victory")
+    self.victory:Hide()
     self.events = CreateFrame("Frame")
     self.events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_ENTERING_WORLD" then self.knownInstanceID = nil end
@@ -145,6 +238,7 @@ function module:Enable()
 end
 
 function module:Disable()
+    self.victoryWasAvailable=false
     self.enabled = false
     self.knownInstanceID = nil
     self.preview = nil
@@ -158,7 +252,7 @@ end
 function module:StartPreview(state)
     if not addon:CanEdit() or not addon:IsModuleEnabled("ignorePain") then return end
     if not self:IsProtection() then
-        addon:Print("Ignore Pain is available only for Protection Warriors.")
+        addon:Print("Protection Warrior is available only for Protection Warriors.")
         return
     end
     self:Initialize()

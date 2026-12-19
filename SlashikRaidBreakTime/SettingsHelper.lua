@@ -11,6 +11,9 @@ local function initializeDefaultSettings(settings)
     if settings.soulstoneEnabled == nil then
         settings.soulstoneEnabled = false
     end
+    if settings.autoAcceptMythicPlusRoleCheck == nil then
+        settings.autoAcceptMythicPlusRoleCheck = false
+    end
 end
 
 function getSettings()

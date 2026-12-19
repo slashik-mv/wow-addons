@@ -16,6 +16,7 @@ ModuleSettingsHelper.lua
 AlertPositionHelper.lua
 KeystoneReadyHelper.lua
 KeystoneAutoSlotHelper.lua
+KeystoneRoleCheckHelper.lua
 AddonSettingsFrameHelper.lua
 MinimapButtonHelper.lua
 BreakTimerFrameHelper.lua
