@@ -1,0 +1,12 @@
+## Interface: 120107
+## Title: SlashikKeyCount
+## Notes: Records Mythic+ attempts. Open the history with /skc.
+## Author: Slashik
+## Version: 0.2
+## IconTexture: Interface\AddOns\SlashikKeyCount\addonIcon
+## SavedVariables: SlashikKeyCountDB
+
+DebugLog.lua
+DamageMeter.lua
+HistoryWindow.lua
+SlashikKeyCount.lua
