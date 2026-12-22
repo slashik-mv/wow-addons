@@ -98,6 +98,27 @@ function module:Rebuild()
     end
     self:Update(); if self.RefreshPage then self:RefreshPage() end
 end
+function module:FindProcViewer(spellID)
+    local display = addon.modules.boneShield
+    if not display or not C_CooldownViewer or not C_CooldownViewer.GetCooldownViewerCooldownInfo then return end
+    for _, name in ipairs({"BuffIconCooldownViewer", "BuffBarCooldownViewer"}) do
+        local viewer = _G[name]
+        local pool = viewer and viewer.itemFramePool
+        if pool and pool.EnumerateActive then
+            for item in pool:EnumerateActive() do
+                local id, unit = item.cooldownID, item.auraDataUnit
+                if not secret(id) and type(id) == "number" then
+                    local ok, info = pcall(C_CooldownViewer.GetCooldownViewerCooldownInfo, id)
+                    if ok and display:IsAuraEntry(info, spellID) and
+                        ((not secret(unit) and unit == "player") or
+                        (secret(unit) and not secret(info.selfAura) and info.selfAura == true)) then
+                        return item
+                    end
+                end
+            end
+        end
+    end
+end
 function module:ReadState(entry)
     if not entry then return false,"" end
     local spell=entry.spellID
@@ -109,8 +130,7 @@ function module:ReadState(entry)
     else return false,"" end
     local texture=C_Spell.GetSpellTexture(spell)
     if entry.kind=="buff" then
-        local helper=addon.modules.holyPaladinCursor
-        local item=helper and helper:FindProcViewer(spell)
+        local item=self:FindProcViewer(spell)
         if item and item.IsActive then
             local active=item:IsActive()
             local found,count=addon.modules.boneShield:ReadViewerCount(item)

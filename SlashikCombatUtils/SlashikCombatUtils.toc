@@ -2,7 +2,7 @@
 ## Title: Slashik Combat Utils
 ## Notes: Modular combat trackers, starting with Blood Death Knight Bone Shield.
 ## Author: Slashik
-## Version: 1.26
+## Version: 1.27
 ## SavedVariables: SlashikCombatUtilsDB, SlashikCombatUtilsWarbandDB
 ## SavedVariablesPerCharacter: SlashikCombatUtilsCharDB
 ## IconTexture: Interface\AddOns\SlashikCombatUtils\addonIcon
@@ -23,7 +23,6 @@ Modules\HealingSpheres.lua
 Modules\FocusAlertInterrupt.lua
 Modules\ResourceOvercap.lua
 Modules\BattleResLust.lua
-Modules\HolyPaladinCursor.lua
 Modules\CursorTracking.lua
 AddonSettingsFrameHelper.lua
 ConsumablesSettingsHelper.lua
@@ -35,7 +34,6 @@ HealingSpheresSettingsHelper.lua
 FocusInterruptSettingsHelper.lua
 ResourceOvercapSettingsHelper.lua
 BattleResLustSettingsHelper.lua
-HolyPaladinCursorSettingsHelper.lua
 AutoHealthPotSettingsHelper.lua
 CursorTrackingSettingsHelper.lua
 MinimapButtonHelper.lua

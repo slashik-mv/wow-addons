@@ -13,7 +13,6 @@ addon.moduleConfig = {
     ironfur        = { scope = "character", enabledByDefault = false },
     demonSpikes    = { scope = "character", enabledByDefault = false },
     focusInterrupt = { scope = "character", enabledByDefault = false },
-    holyPaladinCursor = { scope = "character", enabledByDefault = false },
     cursorTracking = { scope = "character", enabledByDefault = false },
     battleResLust  = { scope = "warband",   enabledByDefault = false },
 }
