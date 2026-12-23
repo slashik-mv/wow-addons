@@ -2,7 +2,7 @@
 ## Title: SlashikKeyCount
 ## Notes: Records Mythic+ attempts. Open the history with /skc.
 ## Author: Slashik
-## Version: 0.2
+## Version: 0.3
 ## IconTexture: Interface\AddOns\SlashikKeyCount\addonIcon
 ## SavedVariables: SlashikKeyCountDB
 

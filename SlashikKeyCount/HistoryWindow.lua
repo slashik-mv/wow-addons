@@ -1,13 +1,16 @@
 local addonName, addon = ...
 
 local ICON_TEXTURE = "Interface\\AddOns\\" .. addonName .. "\\addonIcon"
+local NOTE_TEXTURE = "Interface\\Icons\\INV_Misc_Note_01"
 local HISTORY_WIDTH = 864
 local HISTORY_ROW_WIDTH = HISTORY_WIDTH - 18
 local HISTORY_ROW_HEIGHT = 28
 local DETAIL_WIDTH = 522
+local PARTY_ROW_TOP, PARTY_ROW_HEIGHT = 188, 17
 local COMPACT_WIDTH, WINDOW_HEIGHT = HISTORY_WIDTH + 104, 478
 local EXPANDED_WIDTH = COMPACT_WIDTH + DETAIL_WIDTH + 20
 local MIN_CONTENT_HEIGHT = 450
+local MIN_DETAILS_HEIGHT = 480
 local SEASON_ALIASES = {
     [18] = "Midnight Season 2",
 }
@@ -78,7 +81,7 @@ local PLAYER_COLUMNS = {
 local HISTORY_COLUMNS = {
     { title = "Date", field = "date", x = 24, width = 60 },
     { title = "Character", field = "character", x = 89, width = 201 },
-    { title = "Dungeon", field = "dungeon", x = 295, width = 181 },
+    { title = "Dungeon", field = "dungeon", x = 295, width = 163 },
     { title = "Key", field = "level", x = 481, width = 36 },
     { title = "Result", field = "result", x = 522, width = 89 },
     { title = "Time", field = "elapsed", x = 617, width = 55 },
@@ -189,14 +192,22 @@ local function button(parent, text, x, y, width, action, anchor)
 end
 
 local function refreshDetails()
-    window.detail:SetShown(detailsOpen and selected ~= nil)
+    local detail = window.detail
+    local note = detail.noteEdit
+    local run = detailsOpen and selected or nil
+    if note.run ~= run then
+        note:ClearFocus()
+        note.run = run
+        note:SetText(run and run.note or "")
+        note:SetCursorPosition(0)
+        detail.noteScroll:SetVerticalScroll(0)
+    end
+    detail:SetShown(run ~= nil)
     window.detailEmpty:SetShown(detailsOpen and selected == nil)
-    if not detailsOpen or not selected then
+    if not run then
         return
     end
 
-    local detail = window.detail
-    local run = selected
     detail.title:SetText((run.dungeon or ("Dungeon " .. run.mapID)) .. (run.level and (" +" .. run.level) or ""))
     detail.result:SetText(run.result .. "   •   " .. duration(run.elapsed)
         .. (run.timeLimit and (" / " .. duration(run.timeLimit)) or ""))
@@ -249,8 +260,22 @@ local function refreshDetails()
             row[columnIndex]:SetText(text)
         end
     end
-    detail.more:SetText(#partyLines > #detail.members
-        and ("+" .. (#partyLines - #detail.members) .. " more party members") or "")
+    local belowParty = PARTY_ROW_TOP + math.min(#partyLines, #detail.members) * PARTY_ROW_HEIGHT
+    local extraMembers = #partyLines - #detail.members
+    detail.more:SetShown(extraMembers > 0)
+    if extraMembers > 0 then
+        detail.more:SetText("+" .. extraMembers .. " more party members")
+        detail.more:ClearAllPoints()
+        detail.more:SetPoint("TOPLEFT", 0, -belowParty)
+        belowParty = belowParty + 14
+    end
+    detail.meterStatus:SetShown(not stats)
+    if not stats then
+        detail.meterStatus:ClearAllPoints()
+        detail.meterStatus:SetPoint("TOPLEFT", 0, -belowParty)
+        belowParty = belowParty + 14
+    end
+    detail.notePanel:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -belowParty - 8)
 end
 
 local function refreshHistoryRows()
@@ -260,6 +285,9 @@ local function refreshHistoryRows()
         local position = offset + index
         local entry = index <= visibleRows and historyEntries[position]
         local run = entry and entry.run
+        if row.run ~= run and GameTooltip:IsOwned(row.noteIcon) then
+            GameTooltip:Hide()
+        end
         row.run = run
         row:SetShown(run ~= nil)
         if run then
@@ -269,6 +297,7 @@ local function refreshHistoryRows()
             row.date:SetText(date("%y-%m-%d", run.endedAt))
             setCharacter(row.character, run)
             row.dungeon:SetText(run.dungeon or ("Dungeon " .. run.mapID))
+            row.noteIcon:SetShown(run.note ~= nil and run.note ~= "")
             row.level:SetText(run.level and ("+" .. run.level) or "—")
             row.result:SetText(run.result)
             row.result:SetTextColor(unpack(RESULT_COLORS[run.result]))
@@ -295,6 +324,31 @@ local function resizeHistoryScroll(resetScroll)
         for _, column in ipairs(HISTORY_COLUMNS) do
             row[column.field] = label(row, "GameFontHighlightSmall", column.x - 16, -7, column.width)
         end
+        row.noteIcon = CreateFrame("Frame", nil, row)
+        row.noteIcon:SetSize(12, 12)
+        row.noteIcon:SetPoint("RIGHT", row.dungeon, "RIGHT", 15, 0)
+        local iconTexture = row.noteIcon:CreateTexture(nil, "ARTWORK")
+        iconTexture:SetAllPoints()
+        iconTexture:SetTexture(NOTE_TEXTURE)
+        row.noteIcon:SetScript("OnEnter", function(self)
+            local note = row.run and row.run.note
+            if note and note ~= "" then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText("Note")
+                GameTooltip:AddLine((note:gsub("|", "||")), 1, 1, 1, true)
+                GameTooltip:Show()
+            end
+        end)
+        local function hideNoteTooltip(self)
+            if GameTooltip:IsOwned(self) then
+                GameTooltip:Hide()
+            end
+        end
+        row.noteIcon:SetScript("OnLeave", hideNoteTooltip)
+        row.noteIcon:SetScript("OnHide", hideNoteTooltip)
+        row.noteIcon:SetMouseMotionEnabled(true)
+        row.noteIcon:SetMouseClickEnabled(false)
+        row.noteIcon:Hide()
         row:SetScript("OnClick", function(self)
             local showDetails = not detailsOpen or selected ~= self.run
             selected = self.run
@@ -512,6 +566,65 @@ local function createSortArrow(parent)
     return arrow
 end
 
+local function createRunNote(detail, layout)
+    local panel = CreateFrame("Frame", nil, detail)
+    panel:SetPoint("TOPLEFT", 0, -285)
+    panel:SetPoint("BOTTOMRIGHT", layout, "BOTTOMLEFT", COMPACT_WIDTH + 4 + DETAIL_WIDTH, 12)
+    label(panel, "GameFontNormalSmall", 0, 0, DETAIL_WIDTH, "Note")
+
+    local box = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    box:SetPoint("TOPLEFT", 0, -16)
+    box:SetPoint("BOTTOMRIGHT")
+    box:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+    })
+    box:SetBackdropColor(0.035, 0.045, 0.064, 0.95)
+    box:SetBackdropBorderColor(0.23, 0.32, 0.43, 1)
+    box:EnableMouse(true)
+
+    local scroll = CreateFrame("ScrollFrame", "SlashikKeyCountRunNoteScrollFrame", box, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 6, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -24, 4)
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetAutoFocus(false)
+    edit:EnableMouse(true)
+    edit:SetFontObject("GameFontHighlightSmall")
+    edit:SetSize(DETAIL_WIDTH - 30, 18)
+    scroll:SetScrollChild(edit)
+
+    box:SetScript("OnMouseDown", function() edit:SetFocus() end)
+    edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    edit:SetScript("OnTextChanged", function(self, userInput)
+        if userInput and self.run then
+            local text = addon.ReadPlain(self:GetText(), "string")
+            if text then
+                local hadNote = self.run.note ~= nil and self.run.note ~= ""
+                self.run.note = text:find("%S") and text or nil
+                if hadNote ~= (self.run.note ~= nil) then
+                    refreshHistoryRows()
+                end
+            end
+        end
+        scroll:UpdateScrollChildRect()
+    end)
+    edit:SetScript("OnCursorChanged", function(_, _, y, _, cursorHeight)
+        local height = scroll:GetHeight()
+        if not height or height <= 0 then
+            return
+        end
+        local offset = scroll:GetVerticalScroll()
+        local cursorTop = -y
+        local target = math.min(offset, cursorTop)
+        target = math.max(target, cursorTop + cursorHeight - height)
+        scroll:SetVerticalScroll(math.max(0, math.min(target, scroll:GetVerticalScrollRange())))
+    end)
+    panel:SetScript("OnHide", function() edit:ClearFocus() end)
+    detail.notePanel, detail.noteScroll, detail.noteEdit = panel, scroll, edit
+end
+
 local function positionSortArrow(arrow, header, ascending)
     local heading = header.Text
     arrow:ClearAllPoints()
@@ -529,7 +642,8 @@ end
 
 local function updateWindowLayout()
     local width, height = window:GetSize()
-    local scale = math.min(width / layoutWidth(), height / MIN_CONTENT_HEIGHT)
+    local minimumHeight = detailsOpen and MIN_DETAILS_HEIGHT or MIN_CONTENT_HEIGHT
+    local scale = math.min(width / layoutWidth(), height / minimumHeight)
     local contentWidth, contentHeight = width / scale, height / scale
     window.layout:SetScale(scale)
     window.layout:SetSize(contentWidth, contentHeight)
@@ -689,7 +803,7 @@ local function createWindow()
         end
         refreshDetails()
     end
-    window.detailsButton = featureButton(layout, "Details", "Interface\\Icons\\INV_Misc_Note_01", -62, function()
+    window.detailsButton = featureButton(layout, "Details", NOTE_TEXTURE, -62, function()
         window:SetDetailsOpen(not detailsOpen)
     end)
 
@@ -726,12 +840,14 @@ local function createWindow()
     for index = 1, 8 do
         local row = {}
         for columnIndex, column in ipairs(PLAYER_COLUMNS) do
-            row[columnIndex] = label(detail, "GameFontHighlightSmall", column.x, -188 - (index - 1) * 20, column.width)
+            row[columnIndex] = label(detail, "GameFontHighlightSmall", column.x,
+                -PARTY_ROW_TOP - (index - 1) * PARTY_ROW_HEIGHT, column.width)
         end
         detail.members[index] = row
     end
     detail.more = label(detail, "GameFontDisableSmall", 0, -346, 400)
     detail.meterStatus = label(detail, "GameFontDisableSmall", 0, -371, 400)
+    createRunNote(detail, layout)
 
     local panel, showLog
     local debugButton = featureButton(layout, "Debug Log", "Interface\\Icons\\INV_Misc_Book_09", -118, function(self)
