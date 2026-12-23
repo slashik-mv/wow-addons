@@ -34,11 +34,12 @@ local ROLES = { TANK = "Tank", HEALER = "Healer", DAMAGER = "DPS" }
 
 local window, runs, selected, windowSettings
 local historyEntries = {}
-local detailsOpen = false
+local rightPane
 local historyFilters = {}
 local currentSeason, seasonFilterChosen
 local historySortField, historySortAscending = "date", false
 local partySortField, partySortAscending = "dps", false
+local seasonSortField, seasonSortAscending = "name", true
 
 local function seasonLabel(season)
     return SEASON_ALIASES[season] or ("Season " .. season)
@@ -194,6 +195,7 @@ end
 local function refreshDetails()
     local detail = window.detail
     local note = detail.noteEdit
+    local detailsOpen = rightPane == "details"
     local run = detailsOpen and selected or nil
     if note.run ~= run then
         note:ClearFocus()
@@ -278,6 +280,73 @@ local function refreshDetails()
     detail.notePanel:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -belowParty - 8)
 end
 
+local SEASON_COLUMNS = {
+    { field = "total", title = "Attempts", x = 245, width = 63 },
+    { field = "Timed", title = "Timed", x = 312, width = 55 },
+    { field = "Overtime", title = "Overtime", x = 371, width = 65 },
+    { field = "Abandoned", title = "Abandoned", x = 441, width = 81 },
+}
+
+local function refreshSeasonSummary()
+    local panel = window.seasonSummary
+    local open = rightPane == "season"
+    panel:SetShown(open)
+    if not open then
+        return
+    end
+
+    panel.season:SetText(currentSeason and seasonLabel(currentSeason) or "No active Mythic+ season")
+    local totals = {}
+    local elapsed = 0
+    for _, dungeon in ipairs(ActiveSeasonPool) do
+        totals[dungeon.value] = { total = 0, Timed = 0, Overtime = 0, Abandoned = 0 }
+    end
+    if currentSeason then
+        for _, run in ipairs(runs) do
+            local counts = totals[run.mapID]
+            if counts and run.season == currentSeason and RESULT_COLORS[run.result] then
+                counts.total = counts.total + 1
+                counts[run.result] = counts[run.result] + 1
+                elapsed = elapsed + (run.elapsed or 0)
+            end
+        end
+    end
+    local ordered = { unpack(ActiveSeasonPool) }
+    table.sort(ordered, function(first, second)
+        local left, right = first.text, second.text
+        if seasonSortField ~= "name" then
+            left = totals[first.value][seasonSortField]
+            right = totals[second.value][seasonSortField]
+        end
+        return sortsBefore(left, right, seasonSortAscending, first.text < second.text)
+    end)
+    local combined = {}
+    for index, dungeon in ipairs(ordered) do
+        local row = panel.rows[index]
+        row.name:SetText(dungeon.text)
+        local _, _, _, icon, background = C_ChallengeMode.GetMapUIInfo(dungeon.value)
+        row.icon:SetTexture(addon.ReadPlain(icon, "number") or addon.ReadPlain(background, "number") or ICON_TEXTURE)
+        for _, column in ipairs(SEASON_COLUMNS) do
+            local field = column.field
+            local value = totals[dungeon.value][field]
+            row[field]:SetText(tostring(value))
+            combined[field] = (combined[field] or 0) + value
+        end
+    end
+    for _, column in ipairs(SEASON_COLUMNS) do
+        panel.totalRow[column.field]:SetText(tostring(combined[column.field] or 0))
+    end
+    panel.totalTime:SetText(("Total time: %02d:%02d:%02d"):format(
+        math.floor(elapsed / 3600), math.floor(elapsed / 60) % 60, math.floor(elapsed) % 60))
+end
+
+local function refreshRightPane()
+    window.detailsButton.selected:SetShown(rightPane == "details")
+    window.seasonButton.selected:SetShown(rightPane == "season")
+    refreshDetails()
+    refreshSeasonSummary()
+end
+
 local function refreshHistoryRows()
     local offset = math.floor(window.scroll:GetVerticalScroll() / HISTORY_ROW_HEIGHT)
     local visibleRows = math.ceil(window.scroll:GetHeight() / HISTORY_ROW_HEIGHT) + 1
@@ -350,9 +419,9 @@ local function resizeHistoryScroll(resetScroll)
         row.noteIcon:SetMouseClickEnabled(false)
         row.noteIcon:Hide()
         row:SetScript("OnClick", function(self)
-            local showDetails = not detailsOpen or selected ~= self.run
+            local showDetails = rightPane ~= "details" or selected ~= self.run
             selected = self.run
-            window:SetDetailsOpen(showDetails)
+            window:SetRightPane(showDetails and "details" or nil)
         end)
         row:Hide()
         window.rows[index] = row
@@ -380,7 +449,7 @@ function addon.RefreshHistory(resetScroll)
 
     window.empty:SetText(#runs == 0 and "No Mythic+ attempts recorded yet." or "No runs match the selected filters.")
     window.empty:SetShown(#historyEntries == 0)
-    refreshDetails()
+    refreshRightPane()
 end
 
 local FILTERS = {
@@ -637,12 +706,12 @@ local function positionSortArrow(arrow, header, ascending)
 end
 
 local function layoutWidth()
-    return detailsOpen and EXPANDED_WIDTH or COMPACT_WIDTH
+    return rightPane and EXPANDED_WIDTH or COMPACT_WIDTH
 end
 
 local function updateWindowLayout()
     local width, height = window:GetSize()
-    local minimumHeight = detailsOpen and MIN_DETAILS_HEIGHT or MIN_CONTENT_HEIGHT
+    local minimumHeight = rightPane and MIN_DETAILS_HEIGHT or MIN_CONTENT_HEIGHT
     local scale = math.min(width / layoutWidth(), height / minimumHeight)
     local contentWidth, contentHeight = width / scale, height / scale
     window.layout:SetScale(scale)
@@ -682,24 +751,86 @@ local function fitWindow()
     window:SetSize(width * scale, height * scale)
     restoreWindowPosition()
     updateWindowLayout()
-    window.detailsButton.selected:SetShown(detailsOpen)
 end
 
 local function featureButton(parent, text, texture, y, onClick)
     local control = CreateFrame("Button", nil, parent)
     control:SetPoint("TOPLEFT", HISTORY_WIDTH + 32, y)
-    control:SetSize(58, 49)
-    control.selected = fill(control, "BACKGROUND", 0, 0, 58, 49, 0.20, 0.37, 0.47, 0.8)
+    control:SetSize(58, 53)
+    control.selected = fill(control, "BACKGROUND", 0, 0, 58, 53, 0.20, 0.37, 0.47, 0.8)
     control.selected:Hide()
     control:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
     local icon = control:CreateTexture(nil, "ARTWORK")
     icon:SetTexture(texture)
     icon:SetPoint("TOP", 0, -5)
     icon:SetSize(23, 23)
-    control.Text = label(control, "GameFontNormalSmall", 0, -32, 58, text)
+    control.Text = label(control, "GameFontNormalSmall", 0, -30, 58, text)
     control.Text:SetJustifyH("CENTER")
+    control.Text:SetWordWrap(true)
+    control.Text:SetMaxLines(2)
     control:SetScript("OnClick", onClick)
     return control
+end
+
+local function createSeasonSummary(layout)
+    local panel = CreateFrame("Frame", nil, layout)
+    panel:SetPoint("TOPLEFT", COMPACT_WIDTH + 4, -63)
+    panel:SetSize(DETAIL_WIDTH, 391)
+    label(panel, "GameFontNormalLarge", 0, 0, DETAIL_WIDTH, "Season Summary")
+    panel.season = label(panel, "GameFontHighlightSmall", 0, -27, DETAIL_WIDTH)
+
+    panel.headers = {}
+    local function addHeader(column)
+        local field = column.field
+        panel.headers[field] = sortHeading(panel, column, -48, function()
+            seasonSortAscending = seasonSortField == field and not seasonSortAscending
+            seasonSortField = field
+            positionSortArrow(panel.sortArrow, panel.headers[field], seasonSortAscending)
+            refreshSeasonSummary()
+        end)
+    end
+    addHeader({ field = "name", title = "Dungeon", x = 5, width = 232 })
+    for _, column in ipairs(SEASON_COLUMNS) do
+        addHeader(column)
+    end
+    panel.sortArrow = createSortArrow(panel)
+    positionSortArrow(panel.sortArrow, panel.headers[seasonSortField], seasonSortAscending)
+
+    panel.rows = {}
+    for index = 1, #ActiveSeasonPool do
+        local row = CreateFrame("Frame", nil, panel)
+        row:SetPoint("TOPLEFT", 0, -70 - (index - 1) * 34)
+        row:SetSize(DETAIL_WIDTH, 32)
+        fill(row, "BACKGROUND", 0, 0, DETAIL_WIDTH, 32, 0.12, 0.16, 0.22, index % 2 == 0 and 0.68 or 0.40)
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetPoint("TOPLEFT", 5, -4)
+        row.icon:SetSize(24, 24)
+        row.name = label(row, "GameFontHighlightSmall", 36, -10, 204)
+        for _, column in ipairs(SEASON_COLUMNS) do
+            local field = label(row, "GameFontHighlightSmall", column.x, -10, column.width)
+            local color = RESULT_COLORS[column.field]
+            if color then
+                field:SetTextColor(unpack(color))
+            end
+            row[column.field] = field
+        end
+        panel.rows[index] = row
+    end
+    local totalRow = CreateFrame("Frame", nil, panel)
+    totalRow:SetPoint("TOPLEFT", 0, -74 - #ActiveSeasonPool * 34)
+    totalRow:SetSize(DETAIL_WIDTH, 32)
+    fill(totalRow, "BACKGROUND", 0, 0, DETAIL_WIDTH, 32, 0.12, 0.16, 0.22, 0.95)
+    fill(totalRow, "BORDER", 0, 0, DETAIL_WIDTH, 1, 0.23, 0.32, 0.43, 1)
+    label(totalRow, "GameFontNormalSmall", 5, -10, 204, "Total")
+    for _, column in ipairs(SEASON_COLUMNS) do
+        totalRow[column.field] = label(totalRow, "GameFontNormalSmall", column.x, -10, column.width)
+    end
+    panel.totalRow = totalRow
+    panel.totalTime = label(panel, "GameFontHighlightSmall", 0, 0, DETAIL_WIDTH)
+    panel.totalTime:ClearAllPoints()
+    panel.totalTime:SetPoint("TOPLEFT", totalRow, "BOTTOMLEFT", 5, -9)
+    panel:Hide()
+    return panel
 end
 
 local function createWindow()
@@ -794,18 +925,23 @@ local function createWindow()
 
     window.empty = label(layout, "GameFontDisable", 24, -98, 420, "No Mythic+ attempts recorded yet.")
 
-    function window:SetDetailsOpen(open)
-        if detailsOpen ~= open then
-            detailsOpen = open
+    function window:SetRightPane(pane)
+        local wasExpanded = rightPane ~= nil
+        rightPane = pane
+        if wasExpanded ~= (pane ~= nil) then
             fitWindow()
         else
             refreshHistoryRows()
         end
-        refreshDetails()
+        refreshRightPane()
     end
     window.detailsButton = featureButton(layout, "Details", NOTE_TEXTURE, -62, function()
-        window:SetDetailsOpen(not detailsOpen)
+        window:SetRightPane(rightPane ~= "details" and "details" or nil)
     end)
+    window.seasonButton = featureButton(layout, "Season\nSummary", "Interface\\Icons\\INV_Misc_Map_01", -120, function()
+        window:SetRightPane(rightPane ~= "season" and "season" or nil)
+    end)
+    window.seasonSummary = createSeasonSummary(layout)
 
     local detail = CreateFrame("Frame", nil, layout)
     detail:SetPoint("TOPLEFT", COMPACT_WIDTH + 4, -63)
@@ -850,7 +986,7 @@ local function createWindow()
     createRunNote(detail, layout)
 
     local panel, showLog
-    local debugButton = featureButton(layout, "Debug Log", "Interface\\Icons\\INV_Misc_Book_09", -118, function(self)
+    local debugButton = featureButton(layout, "Debug Log", "Interface\\Icons\\INV_Misc_Book_09", -178, function(self)
         addon.RunLogged("open debug log", function()
             if not panel then
                 panel, showLog = createDebugPanel()
@@ -921,7 +1057,7 @@ function addon.ToggleHistory(history, settings)
     if not window then
         createWindow()
     end
-    detailsOpen = false
+    rightPane = nil
     fitWindow()
     window:Show()
     addon.RefreshHistory(true)
