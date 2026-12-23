@@ -1,4 +1,17 @@
 -- Shared keystone protocol used by DBM, BigWigs and this addon.
+local function isKeyCountInstalled()
+    if not C_AddOns then return false end
+    if C_AddOns.DoesAddOnExist then
+        local ok, exists = pcall(C_AddOns.DoesAddOnExist, "SlashikKeyCount")
+        return ok and exists == true
+    end
+    if C_AddOns.GetAddOnInfo then
+        local ok, name = pcall(C_AddOns.GetAddOnInfo, "SlashikKeyCount")
+        return ok and name == "SlashikKeyCount"
+    end
+    return false
+end
+
 function createKeystoneHelper(openGuildKeys)
     local helper = {}
     local keyRoll = createKeystoneRollHelper()
@@ -215,10 +228,29 @@ function createKeystoneHelper(openGuildKeys)
             guildKeys:SetScript("OnClick", function()
                 if openGuildKeys then openGuildKeys() end
             end)
+            local keyCount
+            if isKeyCountInstalled() then
+                keyCount = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+                keyCount:SetSize(110, 24)
+                keyCount:SetPoint("TOPLEFT", 18 + title:GetStringWidth() + 16 + 100 + 8, -15)
+                keyCount:SetText("Keys Statistics")
+                keyCount:SetScript("OnClick", function()
+                    local handler = SlashCmdList and SlashCmdList.SLASHIKKEYCOUNT
+                    if type(handler) ~= "function" then
+                        print("SlashikRaidBreakTime: SlashikKeyCount is disabled or unavailable. Enable it in AddOns and reload to use /skc.")
+                        return
+                    end
+                    local ok = pcall(handler, "")
+                    if not ok then
+                        print("SlashikRaidBreakTime: SlashikKeyCount could not open. Check its addon errors and try /skc.")
+                    end
+                end)
+            end
             local reminder = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             reminder:SetText("Don't forget: in a world where you can be anything, be kind.")
             -- Fit on the title line, ending at the Teleport column's right edge (654 + 82).
             local reminderLeft = 18 + title:GetStringWidth() + 16 + 100 + 12
+            if keyCount then reminderLeft = reminderLeft + keyCount:GetWidth() + 8 end
             local reminderWidth = 736 - reminderLeft
             local font, fontSize, fontFlags = reminder:GetFont()
             local textWidth = reminder:GetStringWidth()
@@ -355,6 +387,7 @@ function createKeystoneHelper(openGuildKeys)
             window.refresh = refresh
             window.normalOnly = { guildKeys, reminder, roll, window.hint, window.autoOpen,
                 autoOpenLabel, window.autoAcceptRoles, autoAcceptLabel, window.keystoneArt, window.keystoneCaption }
+            if keyCount then table.insert(window.normalOnly, keyCount) end
             window.modeButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
             window.modeButton:SetSize(90, 26)
             window.modeButton:SetPoint("BOTTOMLEFT", 18, 20)
