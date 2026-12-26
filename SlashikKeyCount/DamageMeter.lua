@@ -70,6 +70,7 @@ function addon.ReadMeterSnapshot(phase)
             healing = healing,
             interrupts = types.Interrupts and readOverall(types.Interrupts, phase),
             dispels = types.Dispels and readOverall(types.Dispels, phase),
+            deaths = types.Deaths and readOverall(types.Deaths, phase),
         }
     end
 end
@@ -209,9 +210,10 @@ function addon.ReadRunMeter(run, baseline)
     local healing, hps = compareMetric(baseline.healing, current.healing, members, stats, "healing", "hps", sampleSeconds)
     local interrupts = compareMetric(baseline.interrupts, current.interrupts, members, stats, "interrupts")
     local dispels = compareMetric(baseline.dispels, current.dispels, members, stats, "dispels")
+    local deaths = compareMetric(baseline.deaths, current.deaths, members, stats, "deaths")
     log("Meter comparison", "map", run.mapID, "startedAt", run.startedAt, "baselineDamage", baseline.damage.total,
         "baselineHealing", baseline.healing.total, "damage", damage, "healing", healing, "dps", dps, "hps", hps,
-        "interrupts", interrupts, "dispels", dispels, "runSeconds", sampleSeconds)
+        "interrupts", interrupts, "dispels", dispels, "deaths", deaths, "runSeconds", sampleSeconds)
     if not damage or damage <= 0 or not healing then
         return nil
     end

@@ -5,7 +5,7 @@ local NOTE_TEXTURE = "Interface\\Icons\\INV_Misc_Note_01"
 local HISTORY_WIDTH = 864
 local HISTORY_ROW_WIDTH = HISTORY_WIDTH - 18
 local HISTORY_ROW_HEIGHT = 28
-local DETAIL_WIDTH = 522
+local DETAIL_WIDTH = 578
 local PARTY_ROW_TOP, PARTY_ROW_HEIGHT = 188, 17
 local COMPACT_WIDTH, WINDOW_HEIGHT = HISTORY_WIDTH + 104, 478
 local EXPANDED_WIDTH = COMPACT_WIDTH + DETAIL_WIDTH + 20
@@ -77,6 +77,7 @@ local PLAYER_COLUMNS = {
     { title = "HPS", field = "hps", x = 345, width = 55, format = amount },
     { title = "Interrupts", field = "interrupts", x = 403, width = 66, format = count },
     { title = "Dispels", field = "dispels", x = 473, width = 49, format = count },
+    { title = "Deaths", field = "deaths", x = 526, width = 52, format = count },
 }
 
 local HISTORY_COLUMNS = {
@@ -244,6 +245,7 @@ local function refreshDetails()
             hps = statsForMember.hps,
             interrupts = statsForMember.interrupts,
             dispels = statsForMember.dispels,
+            deaths = statsForMember.deaths,
             partyIndex = index,
         }
     end
