@@ -28,7 +28,7 @@ function createKeystoneLayoutHelper(window)
         window:SetSize(compact and 340 or 868, compact and (74 + memberCount * 22) or 255)
         window.title:SetFontObject(compact and GameFontNormalSmall or GameFontNormalLarge)
         window.title:ClearAllPoints()
-        window.title:SetPoint("TOPLEFT", compact and 12 or 18, compact and -12 or -18)
+        window.title:SetPoint("TOPLEFT", compact and 12 or 59, compact and -12 or -8)
         for _, region in ipairs(window.normalOnly) do region:SetShown(not compact) end
         window.modeButton:SetText(compact and "Expand" or "Compact")
         window.modeButton:SetSize(compact and 74 or 90, compact and 22 or 26)

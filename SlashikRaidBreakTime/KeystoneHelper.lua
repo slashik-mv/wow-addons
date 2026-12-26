@@ -1,4 +1,5 @@
 -- Shared keystone protocol used by DBM, BigWigs and this addon.
+local addonName = ...
 local function isKeyCountInstalled()
     if not C_AddOns then return false end
     if C_AddOns.DoesAddOnExist then
@@ -217,13 +218,29 @@ function createKeystoneHelper(openGuildKeys)
             window:SetScript("OnHide", cancelPendingRefresh)
             table.insert(UISpecialFrames, "SlashikRaidBreakTimeKeystoneFrame")
             local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-            title:SetPoint("TOPLEFT", 18, -18)
+            title:SetPoint("TOPLEFT", 59, -8)
             title:SetText("Party Keystones")
             window.title = title
+            local addonIcon = window:CreateTexture(nil, "ARTWORK")
+            addonIcon:SetPoint("TOPLEFT", 17, -6)
+            addonIcon:SetSize(33, 33)
+            addonIcon:SetTexture("Interface\\AddOns\\" .. addonName .. "\\addonIcon")
+            local versionLabel = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            versionLabel:SetPoint("TOPLEFT", 60, -29)
+            versionLabel:SetFont(STANDARD_TEXT_FONT, 8, "")
+            versionLabel:SetTextColor(0.7, 0.7, 0.7)
+            versionLabel:SetText("Version:")
+            local version = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            version:SetPoint("LEFT", versionLabel, "LEFT", versionLabel:GetStringWidth() + 4, 0)
+            version:SetText(C_AddOns.GetAddOnMetadata(addonName, "Version") or "—")
+            version:SetTextColor(0.7, 0.7, 0.7)
+            if not version:SetFont("Fonts\\2002B.TTF", 8, "") then
+                version:SetFont(STANDARD_TEXT_FONT, 8, "OUTLINE")
+            end
             local guildKeys = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
             guildKeys:SetSize(100, 24)
             -- Anchor to the frame, keeping clear of secure buttons' anchor chains.
-            guildKeys:SetPoint("TOPLEFT", 18 + title:GetStringWidth() + 16, -15)
+            guildKeys:SetPoint("TOPLEFT", 59 + title:GetStringWidth() + 16, -15)
             guildKeys:SetText("Guild Keys")
             guildKeys:SetScript("OnClick", function()
                 if openGuildKeys then openGuildKeys() end
@@ -232,7 +249,7 @@ function createKeystoneHelper(openGuildKeys)
             if isKeyCountInstalled() then
                 keyCount = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
                 keyCount:SetSize(110, 24)
-                keyCount:SetPoint("TOPLEFT", 18 + title:GetStringWidth() + 16 + 100 + 8, -15)
+                keyCount:SetPoint("TOPLEFT", 59 + title:GetStringWidth() + 16 + 100 + 8, -15)
                 keyCount:SetText("Keys Statistics")
                 keyCount:SetScript("OnClick", function()
                     local handler = SlashCmdList and SlashCmdList.SLASHIKKEYCOUNT
@@ -249,7 +266,7 @@ function createKeystoneHelper(openGuildKeys)
             local reminder = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             reminder:SetText("Don't forget: in a world where you can be anything, be kind.")
             -- Fit on the title line, ending at the Teleport column's right edge (654 + 82).
-            local reminderLeft = 18 + title:GetStringWidth() + 16 + 100 + 12
+            local reminderLeft = 59 + title:GetStringWidth() + 16 + 100 + 12
             if keyCount then reminderLeft = reminderLeft + keyCount:GetWidth() + 8 end
             local reminderWidth = 736 - reminderLeft
             local font, fontSize, fontFlags = reminder:GetFont()
@@ -386,7 +403,8 @@ function createKeystoneHelper(openGuildKeys)
             window.keystoneCaption:SetText("Never stop pushing!")
             window.refresh = refresh
             window.normalOnly = { guildKeys, reminder, roll, window.hint, window.autoOpen,
-                autoOpenLabel, window.autoAcceptRoles, autoAcceptLabel, window.keystoneArt, window.keystoneCaption }
+                autoOpenLabel, window.autoAcceptRoles, autoAcceptLabel, window.keystoneArt, window.keystoneCaption,
+                addonIcon, versionLabel, version }
             if keyCount then table.insert(window.normalOnly, keyCount) end
             window.modeButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
             window.modeButton:SetSize(90, 26)
