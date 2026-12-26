@@ -289,6 +289,67 @@ local SEASON_COLUMNS = {
     { field = "Abandoned", title = "Abandoned", x = 441, width = 81 },
 }
 
+local function updateSummaryTotals(panel, combined, elapsed)
+    for _, column in ipairs(SEASON_COLUMNS) do
+        panel.totalRow[column.field]:SetText(tostring(combined[column.field] or 0))
+    end
+    panel.totalTime:SetText(("Total time: %02d:%02d:%02d"):format(
+        math.floor(elapsed / 3600), math.floor(elapsed / 60) % 60, math.floor(elapsed) % 60))
+end
+
+local function refreshCharacterSummary()
+    local panel = window.characterSummary
+    panel:SetShown(rightPane == "character")
+    if rightPane ~= "character" then
+        return
+    end
+
+    local season = historyFilters.season
+    panel.season:SetText(season and seasonLabel(season) or "All seasons")
+    local characters, byName, combined = {}, {}, {}
+    local elapsed = 0
+    for _, run in ipairs(runs) do
+        if (not season or run.season == season) and RESULT_COLORS[run.result] then
+            local name = run.character or "—"
+            local counts = byName[name]
+            if not counts then
+                counts = { name = name, total = 0, Timed = 0, Overtime = 0, Abandoned = 0 }
+                byName[name] = counts
+                characters[#characters + 1] = counts
+            end
+            elapsed = elapsed + (run.elapsed or 0)
+            counts.class = counts.class or run.characterClass
+            counts.total = counts.total + 1
+            counts[run.result] = counts[run.result] + 1
+        end
+    end
+    table.sort(characters, function(first, second)
+        return sortsBefore(first[panel.sortField], second[panel.sortField], panel.ascending, first.name < second.name)
+    end)
+    panel.empty:SetShown(#characters == 0)
+    panel.totalRow:SetShown(#characters > 0)
+    panel.totalTime:SetShown(#characters > 0)
+    for index, character in ipairs(characters) do
+        local row = panel.rows[index] or panel:addRow(index)
+        row:Show()
+        row.name:SetText(character.name)
+        setClassColor(row.name, character.class)
+        for _, column in ipairs(SEASON_COLUMNS) do
+            local field = column.field
+            row[field]:SetText(tostring(character[field]))
+            combined[field] = (combined[field] or 0) + character[field]
+        end
+    end
+    for index = #characters + 1, #panel.rows do
+        panel.rows[index]:Hide()
+    end
+    updateSummaryTotals(panel, combined, elapsed)
+    local height = math.max(1, #characters * 34)
+    panel.content:SetHeight(height)
+    panel.scroll:SetHeight(math.min(height, window.layout:GetHeight() - 214))
+    panel.scroll:UpdateScrollChildRect()
+end
+
 local function refreshSeasonSummary()
     local panel = window.seasonSummary
     local open = rightPane == "season"
@@ -335,18 +396,16 @@ local function refreshSeasonSummary()
             combined[field] = (combined[field] or 0) + value
         end
     end
-    for _, column in ipairs(SEASON_COLUMNS) do
-        panel.totalRow[column.field]:SetText(tostring(combined[column.field] or 0))
-    end
-    panel.totalTime:SetText(("Total time: %02d:%02d:%02d"):format(
-        math.floor(elapsed / 3600), math.floor(elapsed / 60) % 60, math.floor(elapsed) % 60))
+    updateSummaryTotals(panel, combined, elapsed)
 end
 
 local function refreshRightPane()
     window.detailsButton.selected:SetShown(rightPane == "details")
     window.seasonButton.selected:SetShown(rightPane == "season")
+    window.characterButton.selected:SetShown(rightPane == "character")
     refreshDetails()
     refreshSeasonSummary()
+    refreshCharacterSummary()
 end
 
 local function refreshHistoryRows()
@@ -722,6 +781,8 @@ local function updateWindowLayout()
     window.leftDivider:SetHeight(contentHeight - 83)
     window.rightDivider:SetHeight(contentHeight - 83)
     window.scroll:SetHeight(contentHeight - 108)
+    local characters = window.characterSummary
+    characters.scroll:SetHeight(math.min(characters.content:GetHeight(), contentHeight - 214))
     resizeHistoryScroll()
 end
 
@@ -755,9 +816,9 @@ local function fitWindow()
     updateWindowLayout()
 end
 
-local function featureButton(parent, text, texture, y, onClick)
+local function featureButton(parent, text, texture, y, onClick, anchor)
     local control = CreateFrame("Button", nil, parent)
-    control:SetPoint("TOPLEFT", HISTORY_WIDTH + 32, y)
+    control:SetPoint(anchor or "TOPLEFT", HISTORY_WIDTH + 32, y)
     control:SetSize(58, 53)
     control.selected = fill(control, "BACKGROUND", 0, 0, 58, 53, 0.20, 0.37, 0.47, 0.8)
     control.selected:Hide()
@@ -774,40 +835,60 @@ local function featureButton(parent, text, texture, y, onClick)
     return control
 end
 
-local function createSeasonSummary(layout)
+local function createSummary(layout, isCharacter)
+    local refresh = isCharacter and refreshCharacterSummary or refreshSeasonSummary
     local panel = CreateFrame("Frame", nil, layout)
     panel:SetPoint("TOPLEFT", COMPACT_WIDTH + 4, -63)
     panel:SetSize(DETAIL_WIDTH, 391)
-    label(panel, "GameFontNormalLarge", 0, 0, DETAIL_WIDTH, "Season Summary")
+    label(panel, "GameFontNormalLarge", 0, 0, DETAIL_WIDTH, isCharacter and "Character Summary" or "Season Summary")
     panel.season = label(panel, "GameFontHighlightSmall", 0, -27, DETAIL_WIDTH)
 
+    panel.sortField = isCharacter and "total" or seasonSortField
+    panel.ascending = not isCharacter and seasonSortAscending
     panel.headers = {}
     local function addHeader(column)
         local field = column.field
         panel.headers[field] = sortHeading(panel, column, -48, function()
-            seasonSortAscending = seasonSortField == field and not seasonSortAscending
-            seasonSortField = field
-            positionSortArrow(panel.sortArrow, panel.headers[field], seasonSortAscending)
-            refreshSeasonSummary()
+            panel.ascending = panel.sortField == field and not panel.ascending
+            panel.sortField = field
+            if not isCharacter then
+                seasonSortField, seasonSortAscending = field, panel.ascending
+            end
+            positionSortArrow(panel.sortArrow, panel.headers[field], panel.ascending)
+            refresh()
         end)
     end
-    addHeader({ field = "name", title = "Dungeon", x = 5, width = 232 })
+    addHeader({ field = "name", title = isCharacter and "Character" or "Dungeon", x = 5, width = 232 })
     for _, column in ipairs(SEASON_COLUMNS) do
         addHeader(column)
     end
     panel.sortArrow = createSortArrow(panel)
-    positionSortArrow(panel.sortArrow, panel.headers[seasonSortField], seasonSortAscending)
+    positionSortArrow(panel.sortArrow, panel.headers[panel.sortField], panel.ascending)
 
     panel.rows = {}
-    for index = 1, #ActiveSeasonPool do
-        local row = CreateFrame("Frame", nil, panel)
-        row:SetPoint("TOPLEFT", 0, -70 - (index - 1) * 34)
+    if isCharacter then
+        panel.empty = label(panel, "GameFontDisable", 5, -78, DETAIL_WIDTH, "No runs recorded.")
+        panel.scroll = CreateFrame("ScrollFrame", "SlashikKeyCountCharacterScrollFrame", panel, "UIPanelScrollFrameTemplate")
+        panel.scroll:SetPoint("TOPLEFT", 0, -70)
+        panel.scroll:SetSize(DETAIL_WIDTH - 22, 321)
+        panel.content = CreateFrame("Frame", nil, panel.scroll)
+        panel.content:SetSize(DETAIL_WIDTH - 22, 1)
+        panel.scroll:SetScrollChild(panel.content)
+    end
+    function panel:addRow(index)
+        local row = CreateFrame("Frame", nil, self.content or self)
+        local top = isCharacter and 0 or -70
+        row:SetPoint("TOPLEFT", 0, top - (index - 1) * 34)
         row:SetSize(DETAIL_WIDTH, 32)
         fill(row, "BACKGROUND", 0, 0, DETAIL_WIDTH, 32, 0.12, 0.16, 0.22, index % 2 == 0 and 0.68 or 0.40)
-        row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetPoint("TOPLEFT", 5, -4)
-        row.icon:SetSize(24, 24)
-        row.name = label(row, "GameFontHighlightSmall", 36, -10, 204)
+        if isCharacter then
+            row.name = label(row, "GameFontHighlightSmall", 5, -10, 232)
+        else
+            row.icon = row:CreateTexture(nil, "ARTWORK")
+            row.icon:SetPoint("TOPLEFT", 5, -4)
+            row.icon:SetSize(24, 24)
+            row.name = label(row, "GameFontHighlightSmall", 36, -10, 204)
+        end
         for _, column in ipairs(SEASON_COLUMNS) do
             local field = label(row, "GameFontHighlightSmall", column.x, -10, column.width)
             local color = RESULT_COLORS[column.field]
@@ -816,10 +897,18 @@ local function createSeasonSummary(layout)
             end
             row[column.field] = field
         end
-        panel.rows[index] = row
+        self.rows[index] = row
+        return row
     end
     local totalRow = CreateFrame("Frame", nil, panel)
-    totalRow:SetPoint("TOPLEFT", 0, -74 - #ActiveSeasonPool * 34)
+    if isCharacter then
+        totalRow:SetPoint("TOPLEFT", panel.scroll, "BOTTOMLEFT", 0, -4)
+    else
+        for index = 1, #ActiveSeasonPool do
+            panel:addRow(index)
+        end
+        totalRow:SetPoint("TOPLEFT", 0, -74 - #ActiveSeasonPool * 34)
+    end
     totalRow:SetSize(DETAIL_WIDTH, 32)
     fill(totalRow, "BACKGROUND", 0, 0, DETAIL_WIDTH, 32, 0.12, 0.16, 0.22, 0.95)
     fill(totalRow, "BORDER", 0, 0, DETAIL_WIDTH, 1, 0.23, 0.32, 0.43, 1)
@@ -943,7 +1032,11 @@ local function createWindow()
     window.seasonButton = featureButton(layout, "Season\nSummary", "Interface\\Icons\\INV_Misc_Map_01", -120, function()
         window:SetRightPane(rightPane ~= "season" and "season" or nil)
     end)
-    window.seasonSummary = createSeasonSummary(layout)
+    window.seasonSummary = createSummary(layout, false)
+    window.characterButton = featureButton(layout, "Character\nSummary", "Interface\\Icons\\INV_Misc_GroupLooking", -178, function()
+        window:SetRightPane(rightPane ~= "character" and "character" or nil)
+    end)
+    window.characterSummary = createSummary(layout, true)
 
     local detail = CreateFrame("Frame", nil, layout)
     detail:SetPoint("TOPLEFT", COMPACT_WIDTH + 4, -63)
@@ -988,7 +1081,7 @@ local function createWindow()
     createRunNote(detail, layout)
 
     local panel, showLog
-    local debugButton = featureButton(layout, "Debug Log", "Interface\\Icons\\INV_Misc_Book_09", -178, function(self)
+    local debugButton = featureButton(layout, "Debug Log", "Interface\\Icons\\INV_Misc_Book_09", 21, function(self)
         addon.RunLogged("open debug log", function()
             if not panel then
                 panel, showLog = createDebugPanel()
@@ -1004,7 +1097,7 @@ local function createWindow()
                 showLog(1)
             end
         end)
-    end)
+    end, "BOTTOMLEFT")
     local sizing
     local function stopSizing()
         if sizing then
