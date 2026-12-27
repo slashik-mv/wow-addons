@@ -221,7 +221,13 @@ local function refreshDetails()
     end
     detail.date:SetText(dateText)
     setCharacter(detail.character, run)
-    detail.deaths:SetText("Party deaths  " .. (run.deaths or "—")
+    local stats = run.meter
+    local meterDeaths = stats and stats.deaths
+    local deathText = "Party deaths  " .. (run.deaths or "—")
+    if meterDeaths and meterDeaths ~= run.deaths then
+        deathText = deathText .. "   •   Meter deaths  " .. meterDeaths
+    end
+    detail.deaths:SetText(deathText
         .. (run.deathPenalty and ("   •   Time penalty  " .. duration(run.deathPenalty)) or ""))
     detail.reason:SetText(run.reason or "")
     local affixes = {}
@@ -230,7 +236,6 @@ local function refreshDetails()
     end
     detail.affixes:SetText(#affixes > 0 and table.concat(affixes, ", ") or "—")
 
-    local stats = run.meter
     detail.meterStatus:SetText(stats and "" or (run.meterMessage or "Full-run Damage Meter data unavailable"))
 
     local partyLines = {}
@@ -245,7 +250,7 @@ local function refreshDetails()
             hps = statsForMember.hps,
             interrupts = statsForMember.interrupts,
             dispels = statsForMember.dispels,
-            deaths = statsForMember.deaths,
+            deaths = meterDeaths and statsForMember.deaths or nil,
             partyIndex = index,
         }
     end

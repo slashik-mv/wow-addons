@@ -280,7 +280,9 @@ local function queueMeter(run)
     run.meterMessage = "Waiting for final Damage Meter data"
     log("Queued final meter read", "startedAt", run.startedAt)
     addon.RefreshHistory()
-    for _, delay in ipairs({ 0.8, 2, 4, 7 }) do
+    -- Completion can arrive after PLAYER_REGEN_ENABLED.
+    captureMeter()
+    for _, delay in ipairs({ 0.2, 0.8, 2, 4, 7 }) do
         after(delay, "read final meter", function()
             if pendingMeter == attempt then
                 captureMeter()
@@ -559,12 +561,8 @@ local function onEvent(event, argument)
         end
         stopMeterCapture("New combat started before the meter could be read")
     elseif event == "PLAYER_REGEN_ENABLED" and pendingMeter then
-        local attempt = pendingMeter
-        after(0.2, "read meter after combat", function()
-            if pendingMeter == attempt then
-                captureMeter()
-            end
-        end)
+        -- Another combat can start before a delayed callback gets to run.
+        captureMeter()
     end
 end
 
