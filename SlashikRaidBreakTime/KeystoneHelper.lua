@@ -116,6 +116,8 @@ function createKeystoneHelper(openGuildKeys)
             row.post:Disable()
             row.go:SetShown(member ~= nil and not window.compact)
             row.go:Disable()
+            row.find:SetShown(member ~= nil and not window.compact)
+            row.find:Disable()
             row.name:SetText(member and (window.compact and Ambiguate(member.name, "short") or member.name) or "")
             -- Reset reused rows before applying the current party member's class color.
             row.name:SetTextColor(1, 1, 1)
@@ -141,6 +143,7 @@ function createKeystoneHelper(openGuildKeys)
                     if dungeon then
                         row.post:Enable()
                         if IsInGroup() and not IsInRaid() then row.go:Enable() end
+                        if key.level > 0 and canFindKeystoneGroup() then row.find:Enable() end
                     end
                 end
             end
@@ -195,7 +198,7 @@ function createKeystoneHelper(openGuildKeys)
         if not window then
             window = CreateFrame("Frame", "SlashikRaidBreakTimeKeystoneFrame", UIParent, "BackdropTemplate")
             window:Hide()
-            window:SetSize(868, 255)
+            window:SetSize(940, 255)
             -- Secure spell buttons protect their parent: hide it safely during combat.
             RegisterStateDriver(window, "visibility", "[combat] hide;")
             window:SetClampedToScreen(true)
@@ -265,10 +268,10 @@ function createKeystoneHelper(openGuildKeys)
             end
             local reminder = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             reminder:SetText("Don't forget: in a world where you can be anything, be kind.")
-            -- Fit on the title line, ending at the Teleport column's right edge (654 + 82).
+            -- Fit on the title line, ending at the Teleport column's right edge (726 + 82).
             local reminderLeft = 59 + title:GetStringWidth() + 16 + 100 + 12
             if keyCount then reminderLeft = reminderLeft + keyCount:GetWidth() + 8 end
-            local reminderWidth = 736 - reminderLeft
+            local reminderWidth = 808 - reminderLeft
             local font, fontSize, fontFlags = reminder:GetFont()
             local textWidth = reminder:GetStringWidth()
             if textWidth > reminderWidth then
@@ -314,6 +317,17 @@ function createKeystoneHelper(openGuildKeys)
                     if key then announceKeystoneToParty(member.name, key.mapID, key.level) end
                 end)
                 row.teleport = createDungeonTeleportButton(window, i)
+                row.find = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+                row.find:SetSize(64, 22)
+                -- Keep the secure teleport's anchor chain independent of this button.
+                row.find:SetPoint("TOPLEFT", window, "TOPLEFT", 654, -53 - (i - 1) * 28)
+                row.find:SetText("LFG")
+                row.find:SetScript("OnClick", function()
+                    local member = row.member
+                    if not member or fullName(member.unit) ~= member.name or not UnitIsConnected(member.unit) then return end
+                    local key = results[member.name]
+                    if key then findKeystoneGroup(key.mapID, key.level, member.name) end
+                end)
                 window.rows[i] = row
             end
             window.hint = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

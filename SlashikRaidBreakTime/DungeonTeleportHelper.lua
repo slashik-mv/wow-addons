@@ -23,7 +23,7 @@ function createDungeonTeleportButton(parent, rowIndex)
     button:SetSize(82, 22)
     -- Secure buttons cannot have FontStrings anywhere in their anchor chain.
     -- Anchor directly to the window, aligned with the row's other buttons.
-    button:SetPoint("TOPLEFT", parent, "TOPLEFT", 654, -53 - (rowIndex - 1) * 28)
+    button:SetPoint("TOPLEFT", parent, "TOPLEFT", 726, -53 - (rowIndex - 1) * 28)
     button:SetText("Teleport")
     button:RegisterForClicks("AnyUp", "AnyDown")
     button:SetMotionScriptsWhileDisabled(true)

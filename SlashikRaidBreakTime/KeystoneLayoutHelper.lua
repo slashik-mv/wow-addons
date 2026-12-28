@@ -25,7 +25,7 @@ function createKeystoneLayoutHelper(window)
     function layout:apply(memberCount)
         if InCombatLockdown() then return end
         local compact = window.compact
-        window:SetSize(compact and 340 or 868, compact and (74 + memberCount * 22) or 255)
+        window:SetSize(compact and 340 or 940, compact and (74 + memberCount * 22) or 255)
         window.title:SetFontObject(compact and GameFontNormalSmall or GameFontNormalLarge)
         window.title:ClearAllPoints()
         window.title:SetPoint("TOPLEFT", compact and 12 or 59, compact and -12 or -8)
