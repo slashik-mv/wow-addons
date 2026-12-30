@@ -302,6 +302,31 @@ local function updateSummaryTotals(panel, combined, elapsed)
         math.floor(elapsed / 3600), math.floor(elapsed / 60) % 60, math.floor(elapsed) % 60))
 end
 
+local WEEK_SECONDS = 7 * 24 * 60 * 60
+
+local function summaryWeekStart(panel, refresh)
+    local weekStart
+    if panel.currentWeek then
+        local now = GetServerTime()
+        if not panel.nextReset or now >= panel.nextReset then
+            local remaining = addon.ReadPlain(C_DateAndTime.GetSecondsUntilWeeklyReset(), "number")
+            if remaining and remaining > 0 and remaining <= WEEK_SECONDS then
+                panel.nextReset = now + remaining
+                C_Timer.After(remaining + 1, refresh)
+            else
+                panel.nextReset = nil
+            end
+        end
+        weekStart = panel.nextReset and panel.nextReset - WEEK_SECONDS
+    end
+    return weekStart
+end
+
+local function inSummaryPeriod(panel, weekStart, run)
+    return not panel.currentWeek or (weekStart and run.endedAt
+        and run.endedAt >= weekStart and run.endedAt < panel.nextReset)
+end
+
 local function refreshCharacterSummary()
     local panel = window.characterSummary
     panel:SetShown(rightPane == "character")
@@ -311,10 +336,11 @@ local function refreshCharacterSummary()
 
     local season = historyFilters.season
     panel.season:SetText(season and seasonLabel(season) or "All seasons")
+    local weekStart = summaryWeekStart(panel, refreshCharacterSummary)
     local characters, byName, combined = {}, {}, {}
     local elapsed = 0
     for _, run in ipairs(runs) do
-        if (not season or run.season == season) and RESULT_COLORS[run.result] then
+        if inSummaryPeriod(panel, weekStart, run) and (not season or run.season == season) and RESULT_COLORS[run.result] then
             local name = run.character or "—"
             local counts = byName[name]
             if not counts then
@@ -331,6 +357,7 @@ local function refreshCharacterSummary()
     table.sort(characters, function(first, second)
         return sortsBefore(first[panel.sortField], second[panel.sortField], panel.ascending, first.name < second.name)
     end)
+    panel.empty:SetText(panel.currentWeek and not weekStart and "Weekly reset time unavailable." or "No runs recorded.")
     panel.empty:SetShown(#characters == 0)
     panel.totalRow:SetShown(#characters > 0)
     panel.totalTime:SetShown(#characters > 0)
@@ -363,7 +390,9 @@ local function refreshSeasonSummary()
         return
     end
 
-    panel.season:SetText(currentSeason and seasonLabel(currentSeason) or "No active Mythic+ season")
+    local weekStart = summaryWeekStart(panel, refreshSeasonSummary)
+    local seasonText = currentSeason and seasonLabel(currentSeason) or "No active Mythic+ season"
+    panel.season:SetText(panel.currentWeek and not weekStart and "Weekly reset time unavailable." or seasonText)
     local totals = {}
     local elapsed = 0
     for _, dungeon in ipairs(ActiveSeasonPool) do
@@ -372,7 +401,8 @@ local function refreshSeasonSummary()
     if currentSeason then
         for _, run in ipairs(runs) do
             local counts = totals[run.mapID]
-            if counts and run.season == currentSeason and RESULT_COLORS[run.result] then
+            if counts and run.season == currentSeason and RESULT_COLORS[run.result]
+                and inSummaryPeriod(panel, weekStart, run) then
                 counts.total = counts.total + 1
                 counts[run.result] = counts[run.result] + 1
                 elapsed = elapsed + (run.elapsed or 0)
@@ -845,7 +875,7 @@ local function createSummary(layout, isCharacter)
     local panel = CreateFrame("Frame", nil, layout)
     panel:SetPoint("TOPLEFT", COMPACT_WIDTH + 4, -63)
     panel:SetSize(DETAIL_WIDTH, 391)
-    label(panel, "GameFontNormalLarge", 0, 0, DETAIL_WIDTH, isCharacter and "Character Summary" or "Season Summary")
+    label(panel, "GameFontNormalLarge", 0, 0, DETAIL_WIDTH, isCharacter and "Characters Summary" or "Season Summary")
     panel.season = label(panel, "GameFontHighlightSmall", 0, -27, DETAIL_WIDTH)
 
     panel.sortField = isCharacter and "total" or seasonSortField
@@ -871,6 +901,25 @@ local function createSummary(layout, isCharacter)
     positionSortArrow(panel.sortArrow, panel.headers[panel.sortField], panel.ascending)
 
     panel.rows = {}
+    local period = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+    period:SetPoint("TOPRIGHT", 0, 0)
+    period:SetSize(150, 26)
+    period:SetDefaultText("All")
+    panel.currentWeek = false
+    period:SetupMenu(function(_, menu)
+        local function selected(value)
+            return panel.currentWeek == value
+        end
+        local function selectPeriod(value)
+            panel.currentWeek = value
+            if panel.scroll then
+                panel.scroll:SetVerticalScroll(0)
+            end
+            refresh()
+        end
+        menu:CreateRadio("All", selected, selectPeriod, false)
+        menu:CreateRadio("Current Week", selected, selectPeriod, true)
+    end)
     if isCharacter then
         panel.empty = label(panel, "GameFontDisable", 5, -78, DETAIL_WIDTH, "No runs recorded.")
         panel.scroll = CreateFrame("ScrollFrame", "SlashikKeyCountCharacterScrollFrame", panel, "UIPanelScrollFrameTemplate")
@@ -1038,7 +1087,7 @@ local function createWindow()
         window:SetRightPane(rightPane ~= "season" and "season" or nil)
     end)
     window.seasonSummary = createSummary(layout, false)
-    window.characterButton = featureButton(layout, "Character\nSummary", "Interface\\Icons\\INV_Misc_GroupLooking", -178, function()
+    window.characterButton = featureButton(layout, "Characters\nSummary", "Interface\\Icons\\INV_Misc_GroupLooking", -178, function()
         window:SetRightPane(rightPane ~= "character" and "character" or nil)
     end)
     window.characterSummary = createSummary(layout, true)
