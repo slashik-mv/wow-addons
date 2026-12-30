@@ -420,18 +420,19 @@ local function refreshSeasonSummary()
     end
 
     local weekStart = summaryWeekStart(panel, refreshSeasonSummary)
-    local seasonText = currentSeason and seasonLabel(currentSeason) or "No active Mythic+ season"
+    local season = historyFilters.season or currentSeason
+    local seasonText = season and seasonLabel(season) or "No active Mythic+ season"
     panel.season:SetText(panel.currentWeek and not weekStart and "Weekly reset time unavailable." or seasonText)
     local totals = {}
     local elapsed = 0
-    local pool = currentSeason and dungeonOptions(currentSeason) or {}
+    local pool = season and dungeonOptions(season) or {}
     for _, dungeon in ipairs(pool) do
         totals[dungeon.value] = { total = 0, Timed = 0, Overtime = 0, Abandoned = 0 }
     end
-    if currentSeason then
+    if season then
         for _, run in ipairs(runs) do
             local counts = totals[run.mapID]
-            if counts and run.season == currentSeason and RESULT_COLORS[run.result]
+            if counts and run.season == season and RESULT_COLORS[run.result]
                 and inSummaryPeriod(panel, weekStart, run) then
                 counts.total = counts.total + 1
                 counts[run.result] = counts[run.result] + 1
