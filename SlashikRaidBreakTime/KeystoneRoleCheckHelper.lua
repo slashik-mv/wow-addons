@@ -3,6 +3,17 @@
 local events = CreateFrame("Frame")
 local generation = 0
 
+local function signupMessage(activity)
+    local ok, name = pcall(function()
+        local fullName = activity.fullName
+        if issecretvalue and issecretvalue(fullName) then return end
+        if type(fullName) == "string" and fullName ~= "" then return fullName end
+    end)
+    -- GetRoleCheckInfo identifies the activity, not the listing being applied to.
+    -- Other pending applications cannot reliably supply this group's name.
+    return string.format("▶ ▶ ▶ Signed up for: %s", ok and name or "Unknown")
+end
+
 local function acceptRoleCheck()
     if not isRaidBreakModuleEnabled("keystones")
         or getSettings().autoAcceptMythicPlusRoleCheck ~= true
@@ -34,12 +45,14 @@ local function acceptRoleCheck()
     if not LFDPopupCheckRoleSelectionValid(tank, healer, dps) then return end
 
     local leader, oldTank, oldHealer, oldDps = GetLFGRoles()
+    local notification = signupMessage(activity)
     local ok, accepted = pcall(function()
         SetLFGRoles(leader, tank, healer, dps)
         return CompleteLFGRoleCheck(true)
     end)
     if ok and accepted then
         StaticPopupSpecial_Hide(LFDRoleCheckPopup)
+        pcall(print, notification)
     else
         -- Restore saved queue preferences; leave the native popup available.
         pcall(SetLFGRoles, leader, oldTank, oldHealer, oldDps)
