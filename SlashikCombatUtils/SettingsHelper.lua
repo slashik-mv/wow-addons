@@ -52,6 +52,12 @@ function addon:GetSettings()
             settings.modules[key] = shared[key].enabled
         end
     end
+    if type(settings.interruptTracker) ~= "table" then settings.interruptTracker = {} end
+    local tracker = settings.interruptTracker
+    tracker.x = number(tracker.x, -300, -10000, 10000)
+    tracker.y = number(tracker.y, 0, -10000, 10000)
+    tracker.scale = number(tracker.scale, 1, 0.5, 3)
+    tracker.fontSize = math.floor(number(tracker.fontSize, 16, 10, 24))
     local battle = settings.battleResLust
     for _, key in ipairs({"showRes", "showLust", "showInDungeon", "showInRaid", "showInWorld"}) do battle[key] = battle[key] ~= false end
     battle.layout = battle.layout == "normal" and "normal" or "compact"

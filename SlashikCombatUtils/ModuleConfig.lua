@@ -12,6 +12,7 @@ addon.moduleConfig = {
     ignorePain     = { scope = "character", enabledByDefault = false },
     ironfur        = { scope = "character", enabledByDefault = false },
     demonSpikes    = { scope = "character", enabledByDefault = false },
+    interruptTracker = { scope = "character", enabledByDefault = false },
     focusInterrupt = { scope = "character", enabledByDefault = false },
     cursorTracking = { scope = "character", enabledByDefault = false },
     battleResLust  = { scope = "warband",   enabledByDefault = false },

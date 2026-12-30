@@ -122,7 +122,7 @@ end }
 
 SOUNDKIT={RAID_WARNING=1,READY_CHECK=2,ALARM_CLOCK_WARNING_3=3,IG_QUEST_LOG_OPEN=4,MAP_PING=5,LEVEL_UP=6}
 for _, file in ipairs({ "ModuleConfig.lua", "SettingsHelper.lua", "ModuleSettingsHelper.lua", "TrackerFrameHelper.lua",
-    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/IgnorePain.lua", "Modules/HealingSpheres.lua", "Modules/FocusAlertInterrupt.lua", "Modules/ResourceOvercap.lua", "Modules/BattleResLust.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "IgnorePainSettingsHelper.lua", "HealingSpheresSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "ResourceOvercapSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
+    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/IgnorePain.lua", "Modules/HealingSpheres.lua", "Modules/InterruptTracker.lua", "Modules/FocusAlertInterrupt.lua", "Modules/ResourceOvercap.lua", "Modules/BattleResLust.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "IgnorePainSettingsHelper.lua", "HealingSpheresSettingsHelper.lua", "InterruptTrackerSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "ResourceOvercapSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
     assert(loadfile(file))("SlashikCombatUtils", addon)
 end
 local startup = frames[#frames]
@@ -1612,3 +1612,76 @@ do
     IsPlayerSpell,C_Spell,addon.PlayAlertSound=oldKnown,oldSpell,oldPlay
 end
 print("PASS: Impending Victory Alarm once per readable availability, rearm, secret guard and silent preview/death")
+
+-- Interrupt Tracker uses native personal cooldowns and party meter deltas.
+do
+    function methods:SetStatusBarColor(...) self.barColor = {...} end
+    function methods:SetTimerDuration(duration, _, direction)
+        self.timerDuration, self.direction = duration, direction
+    end
+    Enum.StatusBarInterpolation, Enum.StatusBarTimerDirection = {Immediate=0}, {ElapsedTime=0}
+    function methods:SetStatusBarTexture() self.fill = self:CreateTexture() end
+    function methods:SetMinMaxValues(_, maximum) self.maximum = maximum end
+    function methods:SetValue(value) self.value = value end
+    local tracker = addon.modules.interruptTracker
+    assert(not addon:IsModuleEnabled("interruptTracker"))
+    local elapsed, amount, ready = 100, 2, true
+    local units = {player="ROGUE", party1="MAGE"}
+    UnitGUID = function(unit) if units[unit] then return unit end end
+    UnitName = function(unit) return unit end
+    UnitClass = function(unit) return unit, units[unit] end
+    UnitGroupRolesAssigned = function() return "DAMAGER" end
+    IsPlayerSpell = function(id) return id == 1766 end
+    GetTime = function() return elapsed end
+    C_Spell = {
+        GetSpellTexture = function(id) return id end,
+        GetSpellCooldownDuration = function(id, ignore)
+            assert(id == 1766 and ignore)
+            return {IsZero=function() return ready end}
+        end,
+    }
+    Enum.DamageMeterType, Enum.DamageMeterSessionType = {Interrupts=3}, {Current=1}
+    C_DamageMeter = {GetCombatSessionSourceFromType=function(session, kind, guid)
+        assert(session == 1 and kind == 3 and guid == "party1")
+        return {totalAmount=amount, combatSpells={{}}}
+    end}
+    combat, activeKey = false, true
+    addon:SetModuleEnabled("interruptTracker", true)
+    local own, party = tracker.rows[1], tracker.rows[2]
+    assert(own.ready.alpha == 1 and not party.expiry)
+    ready = SECRET
+    tracker:Update()
+    assert(rawequal(own.ready.alpha, SECRET))
+    amount = 3
+    tracker.events.scripts.OnEvent(tracker.events, "DAMAGE_METER_COMBAT_SESSION_UPDATED", 3)
+    tracker:Update()
+    assert(party.status.text == "~25s" and party.progress.value == 0)
+    assert(own.progress.timerDuration == own.cooldown.durationObject)
+    elapsed = 105
+    tracker:ReadMeter(false)
+    tracker:Update()
+    assert(party.expiry == 125 and math.abs(party.progress.value - 0.2) < 0.001)
+    elapsed = 126
+    tracker:Update()
+    assert(party.status.text == "~Ready" and party.progress.value == 1)
+    -- The protected repeat count must be handed to the native bar untouched.
+    function methods:GetStatusBarTexture() return self.fill end
+    function methods:SetClipsChildren() end
+    amount = SECRET
+    tracker:ReadMeter(false)
+    local gate = party.layers[1].bar
+    assert(gate.value == 3 and rawequal(gate.maximum, SECRET))
+    tracker:ReadMeter(false)
+    assert(rawequal(party.layers[2].bar.value, SECRET))
+    activeKey = false
+    tracker.events.scripts.OnEvent(tracker.events, "CHALLENGE_MODE_COMPLETED")
+    assert(not party.layers[1]:IsShown())
+    assert(not tracker.frame:IsShown() and not party.expiry)
+    tracker:StartPreview()
+    assert(tracker.frame:IsShown())
+    tracker:StopPreview()
+    assert(not tracker.frame:IsShown())
+    tracker:Disable()
+    assert(not next(tracker.events.events))
+end
+print("PASS: Interrupt Tracker live cooldown, party meter baseline, repeat interrupts, expiry, preview and cleanup")
