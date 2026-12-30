@@ -11,19 +11,21 @@ local COMPACT_WIDTH, WINDOW_HEIGHT = HISTORY_WIDTH + 104, 478
 local EXPANDED_WIDTH = COMPACT_WIDTH + DETAIL_WIDTH + 20
 local MIN_CONTENT_HEIGHT = 450
 local MIN_DETAILS_HEIGHT = 480
-local SEASON_ALIASES = {
-    [18] = "Midnight Season 2",
-}
--- Values are Challenge Mode map IDs.
-local ActiveSeasonPool = {
-    { value = 588, text = "Altar of Fangs" },
-    { value = 586, text = "Den of Nalorakk" },
-    { value = 249, text = "Kings' Rest" },
-    { value = 587, text = "Murder Row" },
-    { value = 399, text = "Ruby Life Pools" },
-    { value = 250, text = "Temple of Sethraliss" },
-    { value = 584, text = "The Blinding Vale" },
-    { value = 585, text = "Voidscar Arena" },
+-- Keyed by WoW season ID. Dungeon values are Challenge Mode map IDs.
+local SEASONS = {
+    [18] = {
+        name = "Midnight Season 2",
+        dungeons = {
+            { value = 588, text = "Altar of Fangs" },
+            { value = 586, text = "Den of Nalorakk" },
+            { value = 249, text = "Kings' Rest" },
+            { value = 587, text = "Murder Row" },
+            { value = 399, text = "Ruby Life Pools" },
+            { value = 250, text = "Temple of Sethraliss" },
+            { value = 584, text = "The Blinding Vale" },
+            { value = 585, text = "Voidscar Arena" },
+        },
+    },
 }
 local RESULT_COLORS = {
     Timed = { 0.45, 0.90, 0.65 },
@@ -42,7 +44,7 @@ local partySortField, partySortAscending = "dps", false
 local seasonSortField, seasonSortAscending = "name", true
 
 local function seasonLabel(season)
-    return SEASON_ALIASES[season] or ("Season " .. season)
+    return SEASONS[season] and SEASONS[season].name or ("Season " .. season)
 end
 
 local function duration(seconds)
@@ -382,6 +384,33 @@ local function refreshCharacterSummary()
     panel.scroll:UpdateScrollChildRect()
 end
 
+local function dungeonOptions(season)
+    local config = SEASONS[season]
+    if config then
+        return config.dungeons
+    end
+
+    local options, seen = {}, {}
+    if not season then
+        for _, entry in pairs(SEASONS) do
+            for _, dungeon in ipairs(entry.dungeons) do
+                if not seen[dungeon.value] then
+                    seen[dungeon.value] = true
+                    options[#options + 1] = dungeon
+                end
+            end
+        end
+    end
+    for _, run in ipairs(runs) do
+        if (not season or run.season == season) and run.mapID and not seen[run.mapID] then
+            seen[run.mapID] = true
+            options[#options + 1] = { value = run.mapID, text = run.dungeon or ("Dungeon " .. run.mapID) }
+        end
+    end
+    table.sort(options, function(first, second) return first.text < second.text end)
+    return options
+end
+
 local function refreshSeasonSummary()
     local panel = window.seasonSummary
     local open = rightPane == "season"
@@ -395,7 +424,8 @@ local function refreshSeasonSummary()
     panel.season:SetText(panel.currentWeek and not weekStart and "Weekly reset time unavailable." or seasonText)
     local totals = {}
     local elapsed = 0
-    for _, dungeon in ipairs(ActiveSeasonPool) do
+    local pool = currentSeason and dungeonOptions(currentSeason) or {}
+    for _, dungeon in ipairs(pool) do
         totals[dungeon.value] = { total = 0, Timed = 0, Overtime = 0, Abandoned = 0 }
     end
     if currentSeason then
@@ -409,7 +439,7 @@ local function refreshSeasonSummary()
             end
         end
     end
-    local ordered = { unpack(ActiveSeasonPool) }
+    local ordered = { unpack(pool) }
     table.sort(ordered, function(first, second)
         local left, right = first.text, second.text
         if seasonSortField ~= "name" then
@@ -420,7 +450,8 @@ local function refreshSeasonSummary()
     end)
     local combined = {}
     for index, dungeon in ipairs(ordered) do
-        local row = panel.rows[index]
+        local row = panel.rows[index] or panel:addRow(index)
+        row:Show()
         row.name:SetText(dungeon.text)
         local _, _, _, icon, background = C_ChallengeMode.GetMapUIInfo(dungeon.value)
         row.icon:SetTexture(addon.ReadPlain(icon, "number") or addon.ReadPlain(background, "number") or ICON_TEXTURE)
@@ -431,6 +462,11 @@ local function refreshSeasonSummary()
             combined[field] = (combined[field] or 0) + value
         end
     end
+    for index = #ordered + 1, #panel.rows do
+        panel.rows[index]:Hide()
+    end
+    panel.totalRow:ClearAllPoints()
+    panel.totalRow:SetPoint("TOPLEFT", 0, -74 - #ordered * 34)
     updateSummaryTotals(panel, combined, elapsed)
 end
 
@@ -557,7 +593,7 @@ local FILTERS = {
 
 local function seasonOptions()
     local seasons = {}
-    for season in pairs(SEASON_ALIASES) do
+    for season in pairs(SEASONS) do
         seasons[season] = true
     end
     if currentSeason then
@@ -584,7 +620,7 @@ end
 
 local function filterOptions(field)
     if field == "dungeon" then
-        return ActiveSeasonPool
+        return dungeonOptions(historyFilters.season)
     elseif field == "season" then
         return seasonOptions()
     elseif field == "result" then
@@ -628,6 +664,9 @@ local function createHistoryFilters(parent)
         dropdown:SetPoint("TOPLEFT", filter.x, 0)
         dropdown:SetSize(filter.width, 26)
         dropdown:SetDefaultText(filter.all)
+        if field == "dungeon" then
+            bar.dungeon = dropdown
+        end
         dropdown:SetupMenu(function(_, menu)
             local function isSelected(value)
                 return (historyFilters[field] or false) == value
@@ -636,6 +675,8 @@ local function createHistoryFilters(parent)
                 historyFilters[field] = value or nil
                 if field == "season" then
                     seasonFilterChosen = true
+                    historyFilters.dungeon = nil
+                    bar.dungeon:GenerateMenu()
                 end
                 addon.RefreshHistory(true)
             end
@@ -957,11 +998,6 @@ local function createSummary(layout, isCharacter)
     local totalRow = CreateFrame("Frame", nil, panel)
     if isCharacter then
         totalRow:SetPoint("TOPLEFT", panel.scroll, "BOTTOMLEFT", 0, -4)
-    else
-        for index = 1, #ActiveSeasonPool do
-            panel:addRow(index)
-        end
-        totalRow:SetPoint("TOPLEFT", 0, -74 - #ActiveSeasonPool * 34)
     end
     totalRow:SetSize(DETAIL_WIDTH, 32)
     fill(totalRow, "BACKGROUND", 0, 0, DETAIL_WIDTH, 32, 0.12, 0.16, 0.22, 0.95)
@@ -1037,6 +1073,7 @@ local function createWindow()
     version:ClearAllPoints()
     version:SetPoint("LEFT", versionLabel, "LEFT", versionLabel:GetStringWidth() + 4, 0)
     local filters = createHistoryFilters(layout)
+    window.filters = filters
     local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
 
@@ -1201,11 +1238,15 @@ function addon.ToggleHistory(history, settings)
     local season = addon.ReadPlain(C_MythicPlus.GetCurrentSeason(), "number")
     currentSeason = season and season > 0 and season or nil
     if not seasonFilterChosen then
+        if historyFilters.season ~= currentSeason then
+            historyFilters.dungeon = nil
+        end
         historyFilters.season = currentSeason
     end
     if not window then
         createWindow()
     end
+    window.filters.dungeon:GenerateMenu()
     rightPane = nil
     fitWindow()
     window:Show()
