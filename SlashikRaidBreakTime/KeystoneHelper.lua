@@ -188,6 +188,17 @@ function createKeystoneHelper(openGuildKeys)
         if not IsInRaid() then libKeystone.Request("PARTY") end
     end
 
+    function helper:toggle()
+        -- Reuse the deferred open path while secure controls are combat-locked.
+        if InCombatLockdown() then self:show(); return end
+        if window and window:IsShown() then
+            showAfterCombat = false
+            window:Hide()
+        else
+            self:show()
+        end
+    end
+
     function helper:show()
         if not isRaidBreakModuleEnabled("keystones") then return end
         if InCombatLockdown() then

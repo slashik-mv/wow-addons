@@ -14,7 +14,7 @@ local bossMods = createBossModCompatibility(addonName, frame)
 local guildKeystones = createGuildKeystoneHelper()
 local keystones = createKeystoneHelper(function() guildKeystones:show() end)
 
--- Shared entry point for the minimap button and the party-keystone command.
+-- Explicit open entry point used by the minimap button.
 function showRaidBreakPartyKeystones()
     if not isRaidBreakModuleEnabled("keystones") then
         print("SlashikRaidBreakTime: Keystones is disabled. Right-click the minimap button to enable it.")
@@ -97,7 +97,7 @@ SLASH_SLASHIKRAIDBREAKSETTINGS1 = "/srbt"
 local function printSettingsHelp()
     print("|cff55ddffSlashik Raid Break Time commands:|r")
     print("|cffffcc00/srbt options|r - Open module settings (also right-click the minimap button).")
-    print("|cffffcc00/srbt key|r - Open the party keystone window.")
+    print("|cffffcc00/srbt key|r - Open or close the party keystone window.")
     print("|cffffcc00/srbt key guild|r - Open the guild keystone window.")
     print("|cffffcc00/srbt random <on|off>|r - Turn automatic image rotation on or off.")
     print("|cffffcc00/srbt timer <1-120>|r - Set how often images change, in minutes.")
@@ -125,7 +125,7 @@ SlashCmdList.SLASHIKRAIDBREAKSETTINGS = function(input)
         if value:lower() == "guild" then
             guildKeystones:show()
         else
-            showRaidBreakPartyKeystones()
+            keystones:toggle()
         end
     elseif command == "settings" then
         if value:lower() == "default" then
