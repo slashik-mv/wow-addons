@@ -52,6 +52,14 @@ function addon:GetSettings()
             settings.modules[key] = shared[key].enabled
         end
     end
+    if type(settings.prePull) ~= "table" then settings.prePull = {} end
+    local pull = settings.prePull
+    if type(pull.macro) ~= "string" or not pull.macro:match("%S") then pull.macro = "Prepull" end
+    pull.x = number(pull.x, 0, -10000, 10000)
+    pull.y = number(pull.y, 100, -10000, 10000)
+    pull.iconSize = math.floor(number(pull.iconSize, 96, 24, 200))
+    pull.spacing = math.floor(number(pull.spacing, 12, 0, 100))
+    if pull.sound ~= "None" and pull.sound ~= "Warning Siren" then pull.sound = "Alarm" end
     if type(settings.interruptTracker) ~= "table" then settings.interruptTracker = {} end
     local tracker = settings.interruptTracker
     tracker.x = number(tracker.x, -300, -10000, 10000)

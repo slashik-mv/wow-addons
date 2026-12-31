@@ -122,7 +122,7 @@ end }
 
 SOUNDKIT={RAID_WARNING=1,READY_CHECK=2,ALARM_CLOCK_WARNING_3=3,IG_QUEST_LOG_OPEN=4,MAP_PING=5,LEVEL_UP=6}
 for _, file in ipairs({ "ModuleConfig.lua", "SettingsHelper.lua", "ModuleSettingsHelper.lua", "TrackerFrameHelper.lua",
-    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/IgnorePain.lua", "Modules/HealingSpheres.lua", "Modules/InterruptTracker.lua", "Modules/FocusAlertInterrupt.lua", "Modules/ResourceOvercap.lua", "Modules/BattleResLust.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "IgnorePainSettingsHelper.lua", "HealingSpheresSettingsHelper.lua", "InterruptTrackerSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "ResourceOvercapSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
+    "Modules/BoneShield.lua", "Modules/DeathAndDecay.lua", "Modules/Consumables.lua", "Modules/Beacons.lua", "Modules/AutoHealthPot.lua", "Modules/DemonSpikes.lua", "Modules/Ironfur.lua", "Modules/IgnorePain.lua", "Modules/HealingSpheres.lua", "Modules/PrePull.lua", "Modules/InterruptTracker.lua", "Modules/FocusAlertInterrupt.lua", "Modules/ResourceOvercap.lua", "Modules/BattleResLust.lua", "Modules/CursorTracking.lua", "AddonSettingsFrameHelper.lua", "ConsumablesSettingsHelper.lua", "BeaconSettingsHelper.lua", "DemonSpikesSettingsHelper.lua", "IronfurSettingsHelper.lua", "IgnorePainSettingsHelper.lua", "HealingSpheresSettingsHelper.lua", "PrePullSettingsHelper.lua", "InterruptTrackerSettingsHelper.lua", "FocusInterruptSettingsHelper.lua", "ResourceOvercapSettingsHelper.lua", "BattleResLustSettingsHelper.lua", "AutoHealthPotSettingsHelper.lua", "CursorTrackingSettingsHelper.lua", "MinimapButtonHelper.lua", "SlashikCombatUtils.lua" }) do
     assert(loadfile(file))("SlashikCombatUtils", addon)
 end
 local startup = frames[#frames]
@@ -1685,3 +1685,51 @@ do
     assert(not next(tracker.events.events))
 end
 print("PASS: Interrupt Tracker live cooldown, party meter baseline, repeat interrupts, expiry, preview and cleanup")
+
+do
+    local pull = addon.modules.prePull
+    assert(not addon:IsModuleEnabled("prePull"))
+    local now, difficulty, sounds = 100, 23, 0
+    combat, activeKey = false, false
+    GetTime = function() return now end
+    GetInstanceInfo = function() return "Dungeon", "party", difficulty end
+    GetMacroIndexByName = function(name) return name == "Prepull" and 7 or 0 end
+    GetMacroInfo = function() return "Prepull", 789 end
+    PlaySound = function() sounds = sounds + 1; return true end
+    LibStub = nil
+    function methods:SetAttribute(key, value)
+        assert(not combat)
+        self[key] = value
+    end
+    addon:SetModuleEnabled("prePull", true)
+    local function event(name, seconds)
+        pull.events.scripts.OnEvent(pull.events, name, "leader", seconds)
+    end
+    event("START_PLAYER_COUNTDOWN", 10)
+    assert(pull.text.text == "Pre pull 8" and pull.button.macro == 7 and pull.button.type1 == "macro")
+    assert(pull.icon.texture == 789)
+    now = 108; pull:Tick()
+    now = 109; pull:Tick()
+    assert(pull.text.text == "Pre pull 0" and sounds == 1)
+    now = 110; pull:Tick()
+    assert(not pull.button:IsShown())
+    difficulty = 8
+    event("START_PLAYER_COUNTDOWN", 5)
+    combat = true
+    event("CANCEL_PLAYER_COUNTDOWN")
+    assert(not pull.text:IsShown() and pull.button:IsShown())
+    combat = false
+    event("PLAYER_REGEN_ENABLED")
+    assert(not pull.button:IsShown() and not pull.button.type1)
+    activeKey = true
+    event("START_PLAYER_COUNTDOWN", 10)
+    assert(not pull.expires)
+    activeKey = false
+    addon:GetSettings().prePull.sound = "None"
+    event("START_PLAYER_COUNTDOWN", 2)
+    assert(sounds == 1)
+    event("CHALLENGE_MODE_START")
+    assert(not pull.expires)
+    pull:Disable()
+end
+print("PASS: Pre-pull countdown, secure macro, one-shot sound, mute, key and combat cleanup")
