@@ -13,6 +13,7 @@ local module = {
             { id = 241304, variants = { 241304, 241305 }, name = "Silvermoon Health Potion", effect = "Health" },
         } },
         { title = "Battle Potions", items = {
+            { id = 271886, variants = { 271886, 271887 }, name = "Liquid Luster", effect = "Versatility" },
             { id = 241308, variants = { 241308, 241309 }, name = "Light's Potential", effect = "Primary stat" },
             { id = 241288, variants = { 241288, 241289 }, name = "Potion of Recklessness", effect = "Secondary stat" },
         } },

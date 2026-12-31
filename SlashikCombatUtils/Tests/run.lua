@@ -487,7 +487,7 @@ for _, frame in ipairs(frames) do
         assert(not frame.enabled, "Disabled module controls are dimmed and disabled")
     end
 end
-assert(itemChecks == 11)
+assert(itemChecks == 12)
 addon:SetModuleEnabled("consumables", true)
 consumables:SetSelected(241308, true)
 consumables:SetSelected(241288, true)
@@ -549,8 +549,8 @@ for _, group in ipairs(consumables.groups) do
         end
     end
 end
-assert(ranked == 9, "All flasks, potions and weapon consumables have both qualities")
-print("PASS: both quality variants for all nine ranked consumables")
+assert(ranked == 10, "All flasks, potions and weapon consumables have both qualities")
+print("PASS: both quality variants for all ten ranked consumables")
 
 SlashikCombatUtilsCharDB.settings.consumables.selected = { [241308] = true }
 assert(consumables:GetMinimum(241308) == 1)
@@ -589,7 +589,7 @@ for _, frame in ipairs(frames) do
         end
     end
 end
-assert(boxes == 11)
+assert(boxes == 12)
 consumables:Disable(); consumables:Enable()
 assert(consumables:GetMinimum(241308) == 30, "Minimums persist through module toggles")
 print("PASS: per-item minimums, mixed qualities, validation, combat guard and quantity controls")
